@@ -12,6 +12,15 @@ api:
     max: 120
   # adminToken is supplied through ADMIN_API_TOKEN, never committed.
 
+services:
+  producerPort: 3002
+  processorPort: 3003
+  sinkPort: 3004
+
+runtime:
+  # Replay mode reads and writes the *-replay topics without touching live state.
+  replayMode: false
+
 kafka:
   brokers:
     - localhost:9092

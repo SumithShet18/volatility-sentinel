@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { applyEnvOverrides, loadConfig, parseConfig } from '../src/index.js';
+import { applyEnvOverrides, configVersion, loadConfig, parseConfig } from '../src/index.js';
 
 const configPath = fileURLToPath(new URL('../../../config/default.yaml', import.meta.url));
 
@@ -23,6 +23,8 @@ describe('configuration', () => {
     expect(config.detector.baselineWindowMinutes / config.detector.baselineGridMinutes).toBe(96);
     expect(config.binance.symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
     expect(config.api.corsOrigins).toEqual(['http://localhost:3000']);
+    expect(config.services).toEqual({ producerPort: 3002, processorPort: 3003, sinkPort: 3004 });
+    expect(config.runtime.replayMode).toBe(false);
     expect(config.telegram.enabled).toBe(false);
     expect(config.agents.secrets).toEqual({});
   });
@@ -32,11 +34,17 @@ describe('configuration', () => {
       NODE_ENV: 'production',
       LOG_LEVEL: 'debug',
       API_PORT: '4000',
+      PRODUCER_PORT: '4102',
+      PROCESSOR_PORT: '4103',
+      SINK_PORT: '4104',
+      REPLAY_MODE: 'true',
       CORS_ORIGINS: 'https://one.example, https://two.example',
       ADMIN_API_TOKEN: '0123456789abcdef',
       KAFKA_BROKERS: 'kafka-1:9092, ,kafka-2:9092',
       KAFKA_CLIENT_ID: 'test-client',
       BINANCE_SYMBOLS: 'BTCUSDT,SOLUSDT',
+      BINANCE_REST_URL: 'https://data-api.binance.vision/api/v3/klines',
+      BINANCE_WS_URLS: 'wss://one.example/stream,wss://two.example/stream',
       BINANCE_BACKFILL_MINUTES: '120',
       BINANCE_TRADE_SAMPLE_MS: '0',
       DETECTOR_ELEVATED_Z: '3.5',
@@ -72,9 +80,13 @@ describe('configuration', () => {
     expect(config.api.port).toBe(4000);
     expect(config.api.corsOrigins).toEqual(['https://one.example', 'https://two.example']);
     expect(config.api.adminToken).toBe('0123456789abcdef');
+    expect(config.services).toEqual({ producerPort: 4102, processorPort: 4103, sinkPort: 4104 });
+    expect(config.runtime.replayMode).toBe(true);
     expect(config.kafka.brokers).toEqual(['kafka-1:9092', 'kafka-2:9092']);
     expect(config.kafka.clientId).toBe('test-client');
     expect(config.binance.symbols).toEqual(['BTCUSDT', 'SOLUSDT']);
+    expect(config.binance.restUrl).toBe('https://data-api.binance.vision/api/v3/klines');
+    expect(config.binance.wsUrls).toEqual(['wss://one.example/stream', 'wss://two.example/stream']);
     expect(config.binance.backfillMinutes).toBe(120);
     expect(config.binance.tradeSampleMs).toBe(0);
     expect(config.detector.elevatedZ).toBe(3.5);
@@ -176,6 +188,12 @@ describe('configuration', () => {
     expect(() => parseConfig(raw, {})).toThrow(/duplicates/);
   });
 
+  it('rejects shared service ports', () => {
+    const raw = baseRaw();
+    nested(raw, 'services').processorPort = 3001;
+    expect(() => parseConfig(raw, {})).toThrow(/ports/);
+  });
+
   it('rejects a missing root section', () => {
     const raw = baseRaw();
     delete raw.app;
@@ -197,5 +215,14 @@ describe('configuration', () => {
 
     expect(fromOption.detector.baselinePoints).toBe(96);
     expect(fromEnv.detector.baselinePoints).toBe(96);
+  });
+
+  it('hashes equal configuration blocks equally', () => {
+    const first = configVersion({ b: 2, a: { d: 4, c: 3 } });
+    const second = configVersion({ a: { c: 3, d: 4 }, b: 2 });
+
+    expect(first).toBe(second);
+    expect(first).toMatch(/^[a-f0-9]{12}$/);
+    expect(configVersion({ b: 3, a: { c: 3, d: 4 } })).not.toBe(first);
   });
 });

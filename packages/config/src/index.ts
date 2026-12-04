@@ -47,6 +47,14 @@ export const configSchema = z
       }),
       adminToken: z.string().min(16).optional(),
     }),
+    services: z.object({
+      producerPort: z.number().int().min(1).max(65535),
+      processorPort: z.number().int().min(1).max(65535),
+      sinkPort: z.number().int().min(1).max(65535),
+    }),
+    runtime: z.object({
+      replayMode: z.boolean(),
+    }),
     kafka: z.object({
       brokers: z.array(z.string().min(1)).min(1),
       clientId: z.string().min(1),
@@ -178,6 +186,20 @@ export const configSchema = z
       });
     }
 
+    const ports = [
+      config.api.port,
+      config.services.producerPort,
+      config.services.processorPort,
+      config.services.sinkPort,
+    ];
+    if (new Set(ports).size !== ports.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['services'],
+        message: 'api and service ports must be distinct',
+      });
+    }
+
     if (config.telegram.enabled && (!config.telegram.botToken || !config.telegram.chatId)) {
       ctx.addIssue({
         code: 'custom',
@@ -256,11 +278,19 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'API_PORT', ['api', 'port'], parseNumber);
   setFromEnv(root, env, 'CORS_ORIGINS', ['api', 'corsOrigins'], parseCsv);
   setFromEnv(root, env, 'ADMIN_API_TOKEN', ['api', 'adminToken']);
+  setFromEnv(root, env, 'PRODUCER_PORT', ['services', 'producerPort'], parseNumber);
+  setFromEnv(root, env, 'PROCESSOR_PORT', ['services', 'processorPort'], parseNumber);
+  setFromEnv(root, env, 'SINK_PORT', ['services', 'sinkPort'], parseNumber);
+  if (env.REPLAY_MODE !== undefined && env.REPLAY_MODE !== '') {
+    setPath(root, ['runtime', 'replayMode'], parseBoolean(env.REPLAY_MODE));
+  }
 
   setFromEnv(root, env, 'KAFKA_BROKERS', ['kafka', 'brokers'], parseCsv);
   setFromEnv(root, env, 'KAFKA_CLIENT_ID', ['kafka', 'clientId']);
 
   setFromEnv(root, env, 'BINANCE_SYMBOLS', ['binance', 'symbols'], parseCsv);
+  setFromEnv(root, env, 'BINANCE_REST_URL', ['binance', 'restUrl']);
+  setFromEnv(root, env, 'BINANCE_WS_URLS', ['binance', 'wsUrls'], parseCsv);
   setFromEnv(root, env, 'BINANCE_BACKFILL_MINUTES', ['binance', 'backfillMinutes'], parseNumber);
   setFromEnv(root, env, 'BINANCE_TRADE_SAMPLE_MS', ['binance', 'tradeSampleMs'], parseNumber);
 
@@ -329,3 +359,5 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
   const raw: unknown = parseYaml(readFileSync(path, 'utf8'));
   return parseConfig(raw, env);
 }
+
+export * from './hash.js';
