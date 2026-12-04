@@ -21,7 +21,7 @@ export const volatilityRowSchema = z
     vol24h: positiveNumberSchema.nullable(),
     ewma: positiveNumberSchema.nullable(),
     parkinson: positiveNumberSchema.nullable(),
-    volumeRatio: nonNegativeNumberSchema,
+    volumeRatio: nonNegativeNumberSchema.nullable(),
     baselineMean: positiveNumberSchema.nullable(),
     baselineStd: nonNegativeNumberSchema.nullable(),
     z: z.number().finite().nullable(),

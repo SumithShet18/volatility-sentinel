@@ -151,6 +151,7 @@ describe('volatility schema', () => {
   it('accepts populated and null volatility fields', () => {
     expect(volatilityRowSchema.safeParse(validVolRow).success).toBe(true);
     expect(volatilityRowSchema.safeParse({ ...validVolRow, vol24h: null }).success).toBe(true);
+    expect(volatilityRowSchema.safeParse({ ...validVolRow, volumeRatio: null }).success).toBe(true);
   });
 
   it('rejects invalid percentile and tier', () => {
