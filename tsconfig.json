@@ -5,8 +5,10 @@
     "baseUrl": ".",
     "paths": {
       "@volsentry/config": ["packages/config/src/index.ts"],
-      "@volsentry/schemas": ["packages/schemas/src/index.ts"]
+      "@volsentry/schemas": ["packages/schemas/src/index.ts"],
+      "@volsentry/detector": ["packages/detector/src/index.ts"],
+      "@volsentry/messaging": ["packages/messaging/src/index.ts"]
     }
   },
-  "include": ["packages/**/*.ts", "vitest.config.ts"]
+  "include": ["packages/**/*.ts", "apps/**/*.ts", "eval/**/*.ts", "vitest.config.ts"]
 }

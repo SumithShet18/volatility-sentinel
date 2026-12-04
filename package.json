@@ -25,6 +25,13 @@
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
     "infra:config": "docker compose -f infra/docker-compose.yml config",
+    "db:migrate": "npm run migrate -w @volsentry/sink",
+    "dev:producer": "npm run dev -w @volsentry/producer",
+    "dev:processor": "npm run dev -w @volsentry/processor",
+    "dev:sink": "npm run dev -w @volsentry/sink",
+    "start:producer": "npm run start -w @volsentry/producer",
+    "start:processor": "npm run start -w @volsentry/processor",
+    "start:sink": "npm run start -w @volsentry/sink",
     "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test:coverage"
   },
   "devDependencies": {
