@@ -17,6 +17,8 @@ Real-time cryptocurrency volatility detection on Apache Kafka, with an evidence-
 | P4 | Detector and agent evaluation, committed results | ⏳ |
 | P5 | Hardening, observability, release | ⏳ |
 
+P1 verification evidence is recorded in [`docs/verification-p1.md`](docs/verification-p1.md).
+
 ## Why
 
 Price charts show history but do not tell an operator when market conditions have become unusually turbulent, or why. Volatility Sentinel ingests Binance trades and 1-minute candles into Kafka, computes multi-horizon realized volatility, compares it with an adaptive baseline, and emits episode-level alerts. Each alert triggers an investigation that validates the anomaly, analyses market context, retrieves historical analogues, checks for news catalysts, scores risk and produces a report whose numbers trace back to tool outputs.
