@@ -1,0 +1,25 @@
+{
+  "name": "@volsentry/producer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "replay": "tsx src/replay.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@volsentry/config": "0.1.0",
+    "@volsentry/messaging": "0.1.0",
+    "@volsentry/schemas": "0.1.0",
+    "fastify": "^5.12.8",
+    "kafkajs": "^2.2.4",
+    "pino": "^10.4.0",
+    "prom-client": "^15.1.3",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}
