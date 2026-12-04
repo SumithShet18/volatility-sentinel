@@ -97,7 +97,13 @@ async function writeAlertBatch(alerts: readonly AlertEvent[]): Promise<void> {
   for (const alert of alerts) metrics.alerts.inc({ type: alert.type });
 }
 
-async function handleBatch({ batch, isRunning, isStale, heartbeat }: EachBatchPayload): Promise<void> {
+async function handleBatch({
+  batch,
+  isRunning,
+  isStale,
+  heartbeat,
+  resolveOffset,
+}: EachBatchPayload): Promise<void> {
   if (!isRunning() || isStale()) return;
 
   const { topic, partition, messages } = batch;
@@ -138,6 +144,7 @@ async function handleBatch({ batch, isRunning, isStale, heartbeat }: EachBatchPa
   const last = messages.at(-1);
   if (!last) return;
 
+  resolveOffset(last.offset);
   await heartbeat();
   status.lastWriteAt = Date.now();
   await kafka.consumer.commitOffsets([
