@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@volsentry/config": ["packages/config/src/index.ts"],
+      "@volsentry/schemas": ["packages/schemas/src/index.ts"]
+    }
+  },
+  "include": ["packages/**/*.ts", "vitest.config.ts"]
+}
