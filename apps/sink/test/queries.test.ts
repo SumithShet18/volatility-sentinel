@@ -4,6 +4,7 @@ import {
   alertParams,
   episodeParams,
   episodeShape,
+  volatilityBulkInsert,
   volatilityParams,
   VOLATILITY_UPSERT,
 } from '../src/queries.js';
@@ -66,6 +67,17 @@ describe('sink parameter mapping', () => {
     expect(params).toHaveLength(14);
     expect(params[0]).toBe(baseAlert.alertId);
     expect(params[12]).toBe('1.0.0');
+  });
+
+  it('builds a multi-row upsert and de-duplicates keys', () => {
+    const second = { ...row, symbol: 'BTCUSDT' as const };
+    const duplicate = { ...row, close: 2001 };
+    const bulk = volatilityBulkInsert([row, second, duplicate]);
+
+    expect(bulk.text).toContain('VALUES ($1, $2');
+    expect(bulk.text).toContain('$43, $44');
+    expect(bulk.values).toHaveLength(44);
+    expect(bulk.values[3]).toBe(2001);
   });
 });
 

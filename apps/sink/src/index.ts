@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
+import type { EachBatchPayload } from 'kafkajs';
 import pino from 'pino';
 import { Pool } from 'pg';
 import { configVersion, loadConfig } from '@volsentry/config';
@@ -17,10 +18,9 @@ import {
   ALERT_INSERT,
   DETECTOR_CONFIG_INSERT,
   EPISODE_UPSERT,
-  VOLATILITY_UPSERT,
   alertParams,
   episodeParams,
-  volatilityParams,
+  volatilityBulkInsert,
 } from './queries.js';
 
 const config = loadConfig({
@@ -69,17 +69,24 @@ async function routeToDlq(
   metrics.invalid.inc();
 }
 
-async function writeVolatility(row: VolatilityRow): Promise<void> {
-  await pool.query(VOLATILITY_UPSERT, volatilityParams(row));
-  metrics.volatility.inc();
+async function writeVolatilityBatch(rows: readonly VolatilityRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  for (let start = 0; start < rows.length; start += 1000) {
+    const { text, values } = volatilityBulkInsert(rows.slice(start, start + 1000));
+    await pool.query(text, values);
+  }
+  metrics.volatility.inc(rows.length);
 }
 
-async function writeAlert(alert: AlertEvent): Promise<void> {
+async function writeAlertBatch(alerts: readonly AlertEvent[]): Promise<void> {
+  if (alerts.length === 0) return;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(ALERT_INSERT, alertParams(alert));
-    await client.query(EPISODE_UPSERT, episodeParams(alert));
+    for (const alert of alerts) {
+      await client.query(ALERT_INSERT, alertParams(alert));
+      await client.query(EPISODE_UPSERT, episodeParams(alert));
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -87,56 +94,61 @@ async function writeAlert(alert: AlertEvent): Promise<void> {
   } finally {
     client.release();
   }
-  metrics.alerts.inc({ type: alert.type });
+  for (const alert of alerts) metrics.alerts.inc({ type: alert.type });
+}
+
+async function handleBatch({ batch, isRunning, isStale, heartbeat }: EachBatchPayload): Promise<void> {
+  if (!isRunning() || isStale()) return;
+
+  const { topic, partition, messages } = batch;
+  const rows: VolatilityRow[] = [];
+  const alerts: AlertEvent[] = [];
+
+  for (const message of messages) {
+    const raw = message.value?.toString('utf8') ?? '';
+    if (topic === names.volatility) {
+      const decoded = decodeMessage(message.value ?? Buffer.from(''), volatilityRowSchema);
+      if (!decoded.ok) {
+        await routeToDlq(topic, partition, message.offset, raw, decoded.error);
+        continue;
+      }
+      rows.push(decoded.value);
+    } else {
+      const decoded = decodeMessage(message.value ?? Buffer.from(''), alertEventSchema);
+      if (!decoded.ok) {
+        await routeToDlq(topic, partition, message.offset, raw, decoded.error);
+        continue;
+      }
+      alerts.push(decoded.value);
+    }
+  }
+
+  try {
+    await writeVolatilityBatch(rows);
+    await writeAlertBatch(alerts);
+  } catch (error) {
+    metrics.dbErrors.inc();
+    logger.error(
+      { topic, partition, messages: messages.length, err: (error as Error).message },
+      'batch write failed',
+    );
+    throw error;
+  }
+
+  const last = messages.at(-1);
+  if (!last) return;
+
+  await heartbeat();
+  status.lastWriteAt = Date.now();
+  await kafka.consumer.commitOffsets([
+    { topic, partition, offset: String(Number(last.offset) + 1) },
+  ]);
 }
 
 await kafka.consumer.run({
   autoCommit: false,
-  eachMessage: async ({ topic, partition, message }) => {
-    const raw = message.value?.toString('utf8') ?? '';
-    const offset = message.offset;
-    const commit = () =>
-      kafka.consumer.commitOffsets([{ topic, partition, offset: String(Number(offset) + 1) }]);
-
-    if (topic === names.volatility) {
-      const decoded = decodeMessage(message.value ?? Buffer.from(''), volatilityRowSchema);
-      if (!decoded.ok) {
-        await routeToDlq(topic, partition, offset, raw, decoded.error);
-        await commit();
-        return;
-      }
-      try {
-        await writeVolatility(decoded.value);
-      } catch (error) {
-        metrics.dbErrors.inc();
-        logger.error(
-          { topic, partition, offset, err: (error as Error).message },
-          'volatility write failed',
-        );
-        throw error;
-      }
-    } else {
-      const decoded = decodeMessage(message.value ?? Buffer.from(''), alertEventSchema);
-      if (!decoded.ok) {
-        await routeToDlq(topic, partition, offset, raw, decoded.error);
-        await commit();
-        return;
-      }
-      try {
-        await writeAlert(decoded.value);
-      } catch (error) {
-        metrics.dbErrors.inc();
-        logger.error(
-          { topic, partition, offset, err: (error as Error).message },
-          'alert write failed',
-        );
-        throw error;
-      }
-    }
-
-    status.lastWriteAt = Date.now();
-    await commit();
-  },
+  eachBatchAutoResolve: false,
+  eachBatch: handleBatch,
 });
 status.running = true;
 

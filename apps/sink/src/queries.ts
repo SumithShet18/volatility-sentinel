@@ -1,21 +1,15 @@
 import type { AlertEvent, VolatilityRow } from '@volsentry/schemas';
 
-export const VOLATILITY_UPSERT = `
-INSERT INTO volatility (
+const VOLATILITY_COLUMNS = `
   symbol, ts, open_time, close,
   vol_5m, vol_15m, vol_1h, vol_24h,
   ewma, parkinson, volume_ratio,
   baseline_mean, baseline_std, z, percentile,
   tier, in_episode, warming_up, gap_minutes,
   latency_ms, config_version, source
-) VALUES (
-  $1, $2, $3, $4,
-  $5, $6, $7, $8,
-  $9, $10, $11,
-  $12, $13, $14, $15,
-  $16, $17, $18, $19,
-  $20, $21, $22
-)
+`;
+
+const VOLATILITY_CONFLICT = `
 ON CONFLICT (symbol, ts) DO UPDATE SET
   open_time = EXCLUDED.open_time,
   close = EXCLUDED.close,
@@ -38,6 +32,38 @@ ON CONFLICT (symbol, ts) DO UPDATE SET
   config_version = EXCLUDED.config_version,
   source = EXCLUDED.source
 `;
+
+export const VOLATILITY_UPSERT = `
+INSERT INTO volatility (${VOLATILITY_COLUMNS}) VALUES (
+  $1, $2, $3, $4,
+  $5, $6, $7, $8,
+  $9, $10, $11,
+  $12, $13, $14, $15,
+  $16, $17, $18, $19,
+  $20, $21, $22
+)
+${VOLATILITY_CONFLICT}
+`;
+
+/** Builds one multi-row upsert for a batch; duplicate keys keep the last row. */
+export function volatilityBulkInsert(rows: readonly VolatilityRow[]): {
+  text: string;
+  values: unknown[];
+} {
+  const unique = [...new Map(rows.map((row) => [`${row.symbol}|${row.ts}`, row])).values()];
+  const values: unknown[] = [];
+  const tuples = unique.map((row) => {
+    const params = volatilityParams(row);
+    const placeholders = params.map((_, index) => `$${values.length + index + 1}`);
+    values.push(...params);
+    return `(${placeholders.join(', ')})`;
+  });
+
+  return {
+    text: `INSERT INTO volatility (${VOLATILITY_COLUMNS}) VALUES ${tuples.join(', ')} ${VOLATILITY_CONFLICT}`,
+    values,
+  };
+}
 
 export function volatilityParams(row: VolatilityRow): unknown[] {
   return [
