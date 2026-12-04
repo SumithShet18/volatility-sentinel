@@ -1,0 +1,136 @@
+# Volatility Sentinel
+
+Real-time cryptocurrency volatility detection on Apache Kafka, with an evidence-grounded multi-agent investigation layer built on LangGraph.js.
+
+> Monitoring and anomaly detection only. This project does not predict prices and does not provide trading advice.
+
+## Status
+
+**Phase P0 — Foundation** is implemented. Streaming, API, dashboard, agents and evaluation are planned in phases P1–P5.
+
+| Phase | Scope | Status |
+|---|---|---|
+| P0 | Monorepo, typed config, shared schemas, Kafka + TimescaleDB, CI | ✅ |
+| P1 | Producer, pure detector, processor, sink | ⏳ |
+| P2 | REST + SSE API, React dashboard on real data | ⏳ |
+| P3 | LangGraph investigation service, tools, guardrails | ⏳ |
+| P4 | Detector and agent evaluation, committed results | ⏳ |
+| P5 | Hardening, observability, release | ⏳ |
+
+## Why
+
+Price charts show history but do not tell an operator when market conditions have become unusually turbulent, or why. Volatility Sentinel ingests Binance trades and 1-minute candles into Kafka, computes multi-horizon realized volatility, compares it with an adaptive baseline, and emits episode-level alerts. Each alert triggers an investigation that validates the anomaly, analyses market context, retrieves historical analogues, checks for news catalysts, scores risk and produces a report whose numbers trace back to tool outputs.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Binance WS + REST] --> P[Producer]
+  P --> K[(Kafka)]
+  K --> PR[Processor]
+  PR --> D[Detector library]
+  PR --> K
+  K --> S[Sink]
+  S --> T[(TimescaleDB)]
+  K --> A[Agents service]
+  A --> T
+  A --> G[LangGraph specialists]
+  G --> A
+  A --> K
+  K --> API[REST + SSE API]
+  T --> API
+  API --> W[React dashboard]
+  A --> TG[Telegram]
+```
+
+Kafka topics are keyed by symbol so per-symbol ordering is preserved:
+
+| Topic | Content | Partitions | Retention |
+|---|---|---|---|
+| `crypto-ticks` | Normalised trades | 3 | 24 h |
+| `crypto-klines-1m` | Closed 1-minute candles | 3 | 30 d |
+| `crypto-volatility` | Per-minute feature rows | 3 | 7 d |
+| `crypto-alerts` | Episode alerts (open, escalate, close) | 1 | Infinite |
+| `crypto-investigations` | Completed reports | 1 | Infinite |
+| `*-replay` | Replay variants | As above | 1 d |
+| `*.dlq` | Messages failing schema validation | 1 | 7 d |
+
+## Quick start
+
+Prerequisites: Node.js 22.12+, npm 10+, Docker Desktop with at least 6 GB RAM.
+
+```bash
+git clone https://github.com/SumithShet18/volatility-sentinel.git
+cd volatility-sentinel
+cp .env.example .env
+npm install
+npm run infra:up
+npm run lint
+npm run typecheck
+npm test
+```
+
+Kafka is exposed on `localhost:9092`; TimescaleDB on `localhost:5432` with database `volsentry`.
+
+```bash
+npm run infra:logs     # follow infrastructure logs
+npm run infra:down     # stop containers
+```
+
+## Repository layout
+
+```text
+apps/                  producer, processor, sink, agents, api, web
+packages/
+  config/              typed YAML + environment configuration
+  schemas/             zod contracts for events, alerts and reports
+  detector/            pure detection library (P1)
+  agents-core/         graph, tools, guardrails (P3)
+research/              Python EDA and GARCH baseline (P4)
+eval/                  backtest and agent evaluation (P4)
+infra/                 docker-compose, migrations, Grafana
+docs/                  architecture, detector, agents, evaluation, ADRs
+```
+
+## Configuration
+
+All non-secret configuration lives in [`config/default.yaml`](config/default.yaml). Secrets are read from the environment only.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `KAFKA_BROKERS` | No | Override Kafka bootstrap servers |
+| `DATABASE_URL` | No | Override the local Timescale connection string |
+| `GEMINI_API_KEY` | P3 | Primary LLM provider |
+| `OPENROUTER_API_KEY` | P3 | Fallback LLM provider |
+| `TAVILY_API_KEY` | P3 | Grounded news search |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | P3 | High-risk report delivery |
+| `ADMIN_API_TOKEN` | P2 | Bearer token for admin endpoints |
+| `LLM_DAILY_BUDGET_USD` | P3 | Daily LLM spend cap |
+
+Copy [`.env.example`](.env.example) to `.env`. Never commit `.env`.
+
+## Quality gates
+
+```bash
+npm run lint            # ESLint
+npm run format:check    # Prettier
+npm run typecheck       # tsc --noEmit
+npm run test:coverage   # Vitest + v8 coverage (80% on packages)
+npm run ci              # all of the above
+```
+
+## Design decisions
+
+The nine architecture decisions (D1–D9) are recorded in [`docs/adr/`](docs/adr/). Open assumptions and their resolutions are in [`docs/decisions-open.md`](docs/decisions-open.md).
+
+## Limitations
+
+- Three assets on one exchange; not a market-wide volatility measure.
+- Descriptive, not predictive. No trading signals, execution or advice.
+- Evaluation ground truth is curated and therefore contestable; results will be reported as measured.
+- LLM output varies between runs; groundedness and schema checks bound the damage but do not remove variability.
+- News coverage depends on the configured search provider and is reported as unavailable when absent.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
