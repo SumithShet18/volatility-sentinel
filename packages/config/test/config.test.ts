@@ -1,0 +1,201 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { applyEnvOverrides, loadConfig, parseConfig } from '../src/index.js';
+
+const configPath = fileURLToPath(new URL('../../../config/default.yaml', import.meta.url));
+
+function baseRaw(): Record<string, unknown> {
+  return parseYaml(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+}
+
+function nested(raw: Record<string, unknown>, key: string): Record<string, unknown> {
+  return raw[key] as Record<string, unknown>;
+}
+
+describe('configuration', () => {
+  it('parses the committed defaults', () => {
+    const config = parseConfig(baseRaw(), {});
+
+    expect(config.app.name).toBe('volatility-sentinel');
+    expect(config.detector.baselinePoints).toBe(96);
+    expect(config.detector.baselineWindowMinutes / config.detector.baselineGridMinutes).toBe(96);
+    expect(config.binance.symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+    expect(config.api.corsOrigins).toEqual(['http://localhost:3000']);
+    expect(config.telegram.enabled).toBe(false);
+    expect(config.agents.secrets).toEqual({});
+  });
+
+  it('applies every supported environment override', () => {
+    const config = parseConfig(baseRaw(), {
+      NODE_ENV: 'production',
+      LOG_LEVEL: 'debug',
+      API_PORT: '4000',
+      CORS_ORIGINS: 'https://one.example, https://two.example',
+      ADMIN_API_TOKEN: '0123456789abcdef',
+      KAFKA_BROKERS: 'kafka-1:9092, ,kafka-2:9092',
+      KAFKA_CLIENT_ID: 'test-client',
+      BINANCE_SYMBOLS: 'BTCUSDT,SOLUSDT',
+      BINANCE_BACKFILL_MINUTES: '120',
+      BINANCE_TRADE_SAMPLE_MS: '0',
+      DETECTOR_ELEVATED_Z: '3.5',
+      DETECTOR_HIGH_Z: '6',
+      DETECTOR_EXIT_Z: '1.2',
+      DETECTOR_COOLDOWN_MINUTES: '45',
+      DATABASE_URL: 'postgres://user:pass@db:5432/test',
+      PRIMARY_LLM_PROVIDER: 'openrouter',
+      FALLBACK_LLM_PROVIDER: 'gemini',
+      GEMINI_MODEL: 'gemini-test',
+      OPENROUTER_MODEL: 'openrouter-test',
+      JUDGE_MODEL: 'judge-test',
+      LLM_MAX_CALLS: '7',
+      LLM_MAX_TOKENS: '1000',
+      LLM_NODE_TIMEOUT_MS: '1000',
+      LLM_TOTAL_TIMEOUT_MS: '2000',
+      LLM_DAILY_BUDGET_USD: '1.5',
+      NEWS_PROVIDER: 'none',
+      NEWS_MAX_RESULTS: '3',
+      NEWS_WINDOW_HOURS: '12',
+      GEMINI_API_KEY: 'gemini-key',
+      OPENROUTER_API_KEY: 'openrouter-key',
+      TAVILY_API_KEY: 'tavily-key',
+      TELEGRAM_BOT_TOKEN: 'bot-token',
+      TELEGRAM_CHAT_ID: 'chat-id',
+    });
+
+    expect(config.app).toEqual({
+      name: 'volatility-sentinel',
+      env: 'production',
+      logLevel: 'debug',
+    });
+    expect(config.api.port).toBe(4000);
+    expect(config.api.corsOrigins).toEqual(['https://one.example', 'https://two.example']);
+    expect(config.api.adminToken).toBe('0123456789abcdef');
+    expect(config.kafka.brokers).toEqual(['kafka-1:9092', 'kafka-2:9092']);
+    expect(config.kafka.clientId).toBe('test-client');
+    expect(config.binance.symbols).toEqual(['BTCUSDT', 'SOLUSDT']);
+    expect(config.binance.backfillMinutes).toBe(120);
+    expect(config.binance.tradeSampleMs).toBe(0);
+    expect(config.detector.elevatedZ).toBe(3.5);
+    expect(config.detector.highZ).toBe(6);
+    expect(config.detector.exitZ).toBe(1.2);
+    expect(config.detector.cooldownMinutes).toBe(45);
+    expect(config.database.url).toBe('postgres://user:pass@db:5432/test');
+    expect(config.agents.primaryProvider).toBe('openrouter');
+    expect(config.agents.fallbackProvider).toBe('gemini');
+    expect(config.agents.models).toEqual({
+      gemini: 'gemini-test',
+      openrouter: 'openrouter-test',
+      judge: 'judge-test',
+    });
+    expect(config.agents.budgets).toEqual({
+      maxLlmCalls: 7,
+      maxTokens: 1000,
+      nodeTimeoutMs: 1000,
+      totalTimeoutMs: 2000,
+      dailyUsd: 1.5,
+    });
+    expect(config.agents.news).toEqual({ provider: 'none', maxResults: 3, windowHours: 12 });
+    expect(config.agents.secrets).toEqual({
+      geminiApiKey: 'gemini-key',
+      openrouterApiKey: 'openrouter-key',
+      tavilyApiKey: 'tavily-key',
+    });
+    expect(config.telegram).toEqual({
+      enabled: true,
+      botToken: 'bot-token',
+      chatId: 'chat-id',
+    });
+  });
+
+  it('keeps Telegram disabled when explicitly disabled', () => {
+    const config = parseConfig(baseRaw(), {
+      TELEGRAM_BOT_TOKEN: 'bot-token',
+      TELEGRAM_CHAT_ID: 'chat-id',
+      TELEGRAM_ENABLED: 'false',
+    });
+
+    expect(config.telegram.enabled).toBe(false);
+  });
+
+  it('accepts enabling Telegram with both secrets', () => {
+    const config = parseConfig(baseRaw(), {
+      TELEGRAM_ENABLED: 'yes',
+      TELEGRAM_BOT_TOKEN: 'bot-token',
+      TELEGRAM_CHAT_ID: 'chat-id',
+    });
+
+    expect(config.telegram.enabled).toBe(true);
+  });
+
+  it('rejects Telegram enabled without secrets', () => {
+    expect(() => parseConfig(baseRaw(), { TELEGRAM_ENABLED: 'true' })).toThrow(/botToken/);
+  });
+
+  it('rejects highZ not above elevatedZ', () => {
+    const raw = baseRaw();
+    nested(raw, 'detector').highZ = 2;
+    expect(() => parseConfig(raw, {})).toThrow(/highZ/);
+  });
+
+  it('rejects exitZ not below elevatedZ', () => {
+    const raw = baseRaw();
+    nested(raw, 'detector').exitZ = 4;
+    expect(() => parseConfig(raw, {})).toThrow(/exitZ/);
+  });
+
+  it('rejects an inconsistent baseline point count', () => {
+    const raw = baseRaw();
+    nested(raw, 'detector').baselinePoints = 1440;
+    expect(() => parseConfig(raw, {})).toThrow(/baselinePoints/);
+  });
+
+  it('rejects a baseline grid that does not divide the window', () => {
+    const raw = baseRaw();
+    nested(raw, 'detector').baselineGridMinutes = 7;
+    expect(() => parseConfig(raw, {})).toThrow(/divide/);
+  });
+
+  it('rejects a minimum baseline larger than the window', () => {
+    const raw = baseRaw();
+    nested(raw, 'detector').minBaselinePoints = 200;
+    expect(() => parseConfig(raw, {})).toThrow(/minBaselinePoints/);
+  });
+
+  it('requires a default volatility floor', () => {
+    const raw = baseRaw();
+    delete nested(raw, 'detector').floors;
+    nested(raw, 'detector').floors = { BTCUSDT: 0.001 };
+    expect(() => parseConfig(raw, {})).toThrow(/default/);
+  });
+
+  it('rejects duplicate symbols', () => {
+    const raw = baseRaw();
+    nested(raw, 'binance').symbols = ['BTCUSDT', 'BTCUSDT'];
+    expect(() => parseConfig(raw, {})).toThrow(/duplicates/);
+  });
+
+  it('rejects a missing root section', () => {
+    const raw = baseRaw();
+    delete raw.app;
+    expect(() => parseConfig(raw, {})).toThrow(/app/);
+  });
+
+  it('rejects invalid numbers and URLs from the environment', () => {
+    expect(() => parseConfig(baseRaw(), { API_PORT: '0' })).toThrow(/port/);
+    expect(() => parseConfig(baseRaw(), { CORS_ORIGINS: 'not-a-url' })).toThrow(/URL/);
+  });
+
+  it('rejects a non-object configuration root', () => {
+    expect(() => applyEnvOverrides(null, {})).toThrow(/root/);
+  });
+
+  it('loads from an explicit path and honours CONFIG_PATH', () => {
+    const fromOption = loadConfig({ path: configPath, env: {} });
+    const fromEnv = loadConfig({ env: { CONFIG_PATH: configPath } });
+
+    expect(fromOption.detector.baselinePoints).toBe(96);
+    expect(fromEnv.detector.baselinePoints).toBe(96);
+  });
+});

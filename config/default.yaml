@@ -1,0 +1,93 @@
+app:
+  name: volatility-sentinel
+  env: development
+  logLevel: info
+
+api:
+  port: 3001
+  corsOrigins:
+    - http://localhost:3000
+  rateLimit:
+    windowMs: 60000
+    max: 120
+  # adminToken is supplied through ADMIN_API_TOKEN, never committed.
+
+kafka:
+  brokers:
+    - localhost:9092
+  clientId: volatility-sentinel
+  topics:
+    ticks: crypto-ticks
+    klines: crypto-klines-1m
+    volatility: crypto-volatility
+    alerts: crypto-alerts
+    investigations: crypto-investigations
+    dlqSuffix: .dlq
+    replaySuffix: -replay
+  consumerGroups:
+    processor: vs-processor
+    sink: vs-sink
+    agents: vs-agents
+    api: vs-api
+
+binance:
+  symbols:
+    - BTCUSDT
+    - ETHUSDT
+    - SOLUSDT
+  wsUrls:
+    - wss://stream.binance.com:9443/stream
+    - wss://data-stream.binance.vision/stream
+  restUrl: https://api.binance.com/api/v3/klines
+  # 26 hours so the 24-hour baseline can warm up from the kline topic.
+  backfillMinutes: 1560
+  wsRotateHours: 23
+  # Trades are sampled for the dashboard; candles remain complete.
+  tradeSampleMs: 1000
+
+detector:
+  baselineWindowMinutes: 1440
+  baselineGridMinutes: 15
+  # 1440 / 15 = 96 non-overlapping samples per 24 hours.
+  baselinePoints: 96
+  minBaselinePoints: 24
+  minValidFraction: 0.8
+  minStdRatio: 0.1
+  ewmaLambda: 0.94
+  elevatedZ: 3.0
+  highZ: 5.0
+  exitZ: 1.5
+  exitConfirmMinutes: 5
+  cooldownMinutes: 30
+  floors:
+    default: 0.001
+    BTCUSDT: 0.001
+    ETHUSDT: 0.0012
+    SOLUSDT: 0.0015
+
+database:
+  # Local development only. Override with DATABASE_URL.
+  url: postgres://volsentry:volsentry_dev@localhost:5432/volsentry
+
+agents:
+  primaryProvider: gemini
+  fallbackProvider: openrouter
+  models:
+    gemini: gemini-2.5-flash
+    openrouter: google/gemini-2.5-flash
+    judge: gemini-2.5-flash
+  budgets:
+    maxLlmCalls: 12
+    maxTokens: 60000
+    nodeTimeoutMs: 30000
+    totalTimeoutMs: 120000
+    dailyUsd: 5
+  news:
+    provider: tavily
+    maxResults: 5
+    windowHours: 24
+  # API keys are supplied through environment variables, never committed.
+
+telegram:
+  enabled: false
+  # botToken and chatId are supplied through environment variables.

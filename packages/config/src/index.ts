@@ -1,0 +1,331 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+
+export const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'] as const;
+export type Symbol = (typeof symbols)[number];
+
+const symbolSchema = z.enum(symbols);
+const logLevelSchema = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
+const envSchema = z.enum(['development', 'test', 'production']);
+const providerSchema = z.enum(['gemini', 'openrouter']);
+const newsProviderSchema = z.enum(['tavily', 'none']);
+
+const urlString = z.string().refine((value) => {
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}, 'Expected a valid URL');
+
+const topicSchema = z.object({
+  ticks: z.string().min(1),
+  klines: z.string().min(1),
+  volatility: z.string().min(1),
+  alerts: z.string().min(1),
+  investigations: z.string().min(1),
+  dlqSuffix: z.string().min(1),
+  replaySuffix: z.string().min(1),
+});
+
+export const configSchema = z
+  .object({
+    app: z.object({
+      name: z.string().min(1),
+      env: envSchema,
+      logLevel: logLevelSchema,
+    }),
+    api: z.object({
+      port: z.number().int().min(1).max(65535),
+      corsOrigins: z.array(urlString).min(1),
+      rateLimit: z.object({
+        windowMs: z.number().int().positive(),
+        max: z.number().int().positive(),
+      }),
+      adminToken: z.string().min(16).optional(),
+    }),
+    kafka: z.object({
+      brokers: z.array(z.string().min(1)).min(1),
+      clientId: z.string().min(1),
+      topics: topicSchema,
+      consumerGroups: z.object({
+        processor: z.string().min(1),
+        sink: z.string().min(1),
+        agents: z.string().min(1),
+        api: z.string().min(1),
+      }),
+    }),
+    binance: z.object({
+      symbols: z.array(symbolSchema).min(1),
+      wsUrls: z.array(urlString).min(1),
+      restUrl: urlString,
+      backfillMinutes: z.number().int().min(60),
+      wsRotateHours: z.number().int().min(1).max(23),
+      tradeSampleMs: z.number().int().min(0),
+    }),
+    detector: z.object({
+      baselineWindowMinutes: z.number().int().positive(),
+      baselineGridMinutes: z.number().int().positive(),
+      baselinePoints: z.number().int().positive(),
+      minBaselinePoints: z.number().int().positive(),
+      minValidFraction: z.number().min(0.1).max(1),
+      minStdRatio: z.number().positive(),
+      ewmaLambda: z.number().min(0).max(0.999),
+      elevatedZ: z.number().positive(),
+      highZ: z.number().positive(),
+      exitZ: z.number().positive(),
+      exitConfirmMinutes: z.number().int().positive(),
+      cooldownMinutes: z.number().int().positive(),
+      floors: z.record(z.string(), z.number().positive()),
+    }),
+    database: z.object({
+      url: z.string().min(1),
+    }),
+    agents: z.object({
+      primaryProvider: providerSchema,
+      fallbackProvider: providerSchema,
+      models: z.object({
+        gemini: z.string().min(1),
+        openrouter: z.string().min(1),
+        judge: z.string().min(1),
+      }),
+      budgets: z.object({
+        maxLlmCalls: z.number().int().positive(),
+        maxTokens: z.number().int().positive(),
+        nodeTimeoutMs: z.number().int().positive(),
+        totalTimeoutMs: z.number().int().positive(),
+        dailyUsd: z.number().positive(),
+      }),
+      news: z.object({
+        provider: newsProviderSchema,
+        maxResults: z.number().int().positive(),
+        windowHours: z.number().int().positive(),
+      }),
+      secrets: z
+        .object({
+          geminiApiKey: z.string().min(1).optional(),
+          openrouterApiKey: z.string().min(1).optional(),
+          tavilyApiKey: z.string().min(1).optional(),
+        })
+        .default({}),
+    }),
+    telegram: z.object({
+      enabled: z.boolean(),
+      botToken: z.string().min(1).optional(),
+      chatId: z.string().min(1).optional(),
+    }),
+  })
+  .superRefine((config, ctx) => {
+    const detector = config.detector;
+
+    if (detector.baselineWindowMinutes % detector.baselineGridMinutes !== 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'baselineGridMinutes'],
+        message: 'baselineWindowMinutes must divide evenly by baselineGridMinutes',
+      });
+    }
+
+    const expectedPoints = detector.baselineWindowMinutes / detector.baselineGridMinutes;
+    if (detector.baselinePoints !== expectedPoints) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'baselinePoints'],
+        message: `baselinePoints must equal baselineWindowMinutes / baselineGridMinutes (${expectedPoints})`,
+      });
+    }
+
+    if (detector.minBaselinePoints > detector.baselinePoints) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'minBaselinePoints'],
+        message: 'minBaselinePoints cannot exceed baselinePoints',
+      });
+    }
+
+    if (detector.highZ <= detector.elevatedZ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'highZ'],
+        message: 'highZ must be greater than elevatedZ',
+      });
+    }
+
+    if (detector.exitZ >= detector.elevatedZ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'exitZ'],
+        message: 'exitZ must be lower than elevatedZ',
+      });
+    }
+
+    if (!('default' in detector.floors)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detector', 'floors'],
+        message: 'floors must include a default value',
+      });
+    }
+
+    if (new Set(config.binance.symbols).size !== config.binance.symbols.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['binance', 'symbols'],
+        message: 'binance.symbols must not contain duplicates',
+      });
+    }
+
+    if (config.telegram.enabled && (!config.telegram.botToken || !config.telegram.chatId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['telegram'],
+        message: 'telegram.botToken and telegram.chatId are required when telegram.enabled is true',
+      });
+    }
+  });
+
+export type AppConfig = z.infer<typeof configSchema>;
+
+type UnknownRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): UnknownRecord | undefined {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as UnknownRecord;
+  }
+  return undefined;
+}
+
+function setPath(root: UnknownRecord, path: readonly string[], value: unknown): void {
+  if (path.length === 0) return;
+
+  let cursor = root;
+  for (const key of path.slice(0, -1)) {
+    const existing = asRecord(cursor[key]);
+    if (existing) {
+      cursor = existing;
+    } else {
+      const created: UnknownRecord = {};
+      cursor[key] = created;
+      cursor = created;
+    }
+  }
+
+  const leaf = path[path.length - 1];
+  if (leaf) cursor[leaf] = value;
+}
+
+function setFromEnv(
+  root: UnknownRecord,
+  env: NodeJS.ProcessEnv,
+  name: string,
+  path: readonly string[],
+  transform: (value: string) => unknown = (value) => value,
+): void {
+  const value = env[name];
+  if (value === undefined || value === '') return;
+  setPath(root, path, transform(value));
+}
+
+const parseCsv = (value: string): string[] =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+const parseBoolean = (value: string): boolean =>
+  ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+
+const parseNumber = (value: string): number => Number(value);
+
+/**
+ * Applies environment overrides to a parsed YAML configuration object.
+ * Secrets are only ever read from the environment.
+ */
+export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process.env): unknown {
+  const clone = structuredClone(raw);
+  const root = asRecord(clone);
+  if (!root) {
+    throw new Error('Configuration root must be a YAML object');
+  }
+
+  setFromEnv(root, env, 'NODE_ENV', ['app', 'env']);
+  setFromEnv(root, env, 'LOG_LEVEL', ['app', 'logLevel']);
+  setFromEnv(root, env, 'API_PORT', ['api', 'port'], parseNumber);
+  setFromEnv(root, env, 'CORS_ORIGINS', ['api', 'corsOrigins'], parseCsv);
+  setFromEnv(root, env, 'ADMIN_API_TOKEN', ['api', 'adminToken']);
+
+  setFromEnv(root, env, 'KAFKA_BROKERS', ['kafka', 'brokers'], parseCsv);
+  setFromEnv(root, env, 'KAFKA_CLIENT_ID', ['kafka', 'clientId']);
+
+  setFromEnv(root, env, 'BINANCE_SYMBOLS', ['binance', 'symbols'], parseCsv);
+  setFromEnv(root, env, 'BINANCE_BACKFILL_MINUTES', ['binance', 'backfillMinutes'], parseNumber);
+  setFromEnv(root, env, 'BINANCE_TRADE_SAMPLE_MS', ['binance', 'tradeSampleMs'], parseNumber);
+
+  setFromEnv(root, env, 'DETECTOR_ELEVATED_Z', ['detector', 'elevatedZ'], parseNumber);
+  setFromEnv(root, env, 'DETECTOR_HIGH_Z', ['detector', 'highZ'], parseNumber);
+  setFromEnv(root, env, 'DETECTOR_EXIT_Z', ['detector', 'exitZ'], parseNumber);
+  setFromEnv(root, env, 'DETECTOR_COOLDOWN_MINUTES', ['detector', 'cooldownMinutes'], parseNumber);
+
+  setFromEnv(root, env, 'DATABASE_URL', ['database', 'url']);
+
+  setFromEnv(root, env, 'PRIMARY_LLM_PROVIDER', ['agents', 'primaryProvider']);
+  setFromEnv(root, env, 'FALLBACK_LLM_PROVIDER', ['agents', 'fallbackProvider']);
+  setFromEnv(root, env, 'GEMINI_MODEL', ['agents', 'models', 'gemini']);
+  setFromEnv(root, env, 'OPENROUTER_MODEL', ['agents', 'models', 'openrouter']);
+  setFromEnv(root, env, 'JUDGE_MODEL', ['agents', 'models', 'judge']);
+  setFromEnv(root, env, 'LLM_MAX_CALLS', ['agents', 'budgets', 'maxLlmCalls'], parseNumber);
+  setFromEnv(root, env, 'LLM_MAX_TOKENS', ['agents', 'budgets', 'maxTokens'], parseNumber);
+  setFromEnv(root, env, 'LLM_NODE_TIMEOUT_MS', ['agents', 'budgets', 'nodeTimeoutMs'], parseNumber);
+  setFromEnv(
+    root,
+    env,
+    'LLM_TOTAL_TIMEOUT_MS',
+    ['agents', 'budgets', 'totalTimeoutMs'],
+    parseNumber,
+  );
+  setFromEnv(root, env, 'LLM_DAILY_BUDGET_USD', ['agents', 'budgets', 'dailyUsd'], parseNumber);
+  setFromEnv(root, env, 'NEWS_PROVIDER', ['agents', 'news', 'provider']);
+  setFromEnv(root, env, 'NEWS_MAX_RESULTS', ['agents', 'news', 'maxResults'], parseNumber);
+  setFromEnv(root, env, 'NEWS_WINDOW_HOURS', ['agents', 'news', 'windowHours'], parseNumber);
+
+  setFromEnv(root, env, 'GEMINI_API_KEY', ['agents', 'secrets', 'geminiApiKey']);
+  setFromEnv(root, env, 'OPENROUTER_API_KEY', ['agents', 'secrets', 'openrouterApiKey']);
+  setFromEnv(root, env, 'TAVILY_API_KEY', ['agents', 'secrets', 'tavilyApiKey']);
+
+  setFromEnv(root, env, 'TELEGRAM_BOT_TOKEN', ['telegram', 'botToken']);
+  setFromEnv(root, env, 'TELEGRAM_CHAT_ID', ['telegram', 'chatId']);
+  if (env.TELEGRAM_ENABLED !== undefined && env.TELEGRAM_ENABLED !== '') {
+    setPath(root, ['telegram', 'enabled'], parseBoolean(env.TELEGRAM_ENABLED));
+  } else if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+    setPath(root, ['telegram', 'enabled'], true);
+  }
+
+  return root;
+}
+
+/**
+ * Parses a raw configuration object and applies environment overrides.
+ * Throws a ZodError when the resulting configuration is invalid.
+ */
+export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return configSchema.parse(applyEnvOverrides(raw, env));
+}
+
+export interface LoadConfigOptions {
+  path?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+/**
+ * Loads YAML configuration from disk, then applies environment overrides.
+ * Defaults to config/default.yaml relative to the current working directory.
+ */
+export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
+  const env = options.env ?? process.env;
+  const path = options.path ?? env.CONFIG_PATH ?? resolve(process.cwd(), 'config/default.yaml');
+  const raw: unknown = parseYaml(readFileSync(path, 'utf8'));
+  return parseConfig(raw, env);
+}
