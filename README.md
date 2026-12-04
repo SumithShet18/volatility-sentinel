@@ -83,11 +83,14 @@ Each service exposes Prometheus metrics at `/metrics`. Kafka is exposed on `loca
 
 ### Replay and offline equivalence
 
-The replay producer downloads closed candles, runs the detector offline, and optionally publishes the same candles to `crypto-klines-1m-replay`:
+The replay producer downloads closed candles and runs the detector offline, writing the expected alert sequence to `.cache/replay-expected.json`. Adding `--publish` also sends the same candles to `crypto-klines-1m-replay`:
 
 ```bash
-# Offline backtest only (writes .cache/replay-expected.json)
-npm run replay -w @volsentry/producer -- --from=2022-05-01T00:00:00Z --to=2022-06-01T00:00:00Z --symbols=BTCUSDT --publish
+# Offline backtest for one month
+npm run replay -w @volsentry/producer -- --from=2022-06-01T00:00:00Z --to=2022-07-01T00:00:00Z "--symbols=BTCUSDT,ETHUSDT,SOLUSDT"
+
+# Same month through Kafka (quote the symbol list on PowerShell)
+npm run replay -w @volsentry/producer -- --from=2022-06-01T00:00:00Z --to=2022-07-01T00:00:00Z "--symbols=BTCUSDT,ETHUSDT,SOLUSDT" --publish
 
 # Consume the replay topics into a separate database
 $env:REPLAY_MODE='true'
@@ -96,7 +99,7 @@ npm run start:processor
 npm run start:sink
 
 # Compare persisted alerts with the offline result
-npm run verify-replay -w @volsentry/sink
+npm run verify-replay
 ```
 
 Replay writes to the same tables with `source = 'replay'`; point `DATABASE_URL` at a separate database or clear the tables first ([decision A7](docs/decisions-open.md)).

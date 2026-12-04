@@ -26,6 +26,7 @@
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
     "infra:config": "docker compose -f infra/docker-compose.yml config",
     "db:migrate": "npm run migrate -w @volsentry/sink",
+    "verify-replay": "npm run verify-replay -w @volsentry/sink",
     "dev:producer": "npm run dev -w @volsentry/producer",
     "dev:processor": "npm run dev -w @volsentry/processor",
     "dev:sink": "npm run dev -w @volsentry/sink",
