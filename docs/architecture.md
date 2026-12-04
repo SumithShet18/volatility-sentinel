@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: P0 implemented. P1–P5 are specified but not yet built. This document describes the target system and marks what exists today.
+> Status: P0 and P1 implemented. P2–P5 are specified but not yet built. This document describes the target system and marks what exists today.
 
 ## 1. Purpose
 
@@ -20,6 +20,7 @@ Volatility Sentinel detects unusually turbulent market conditions in BTCUSDT, ET
 | `apps/web` | React dashboard | P2 |
 | `packages/config` | Typed YAML + environment configuration | P0 ✅ |
 | `packages/schemas` | zod contracts shared by every service | P0 ✅ |
+| `packages/messaging` | Topic plan, DLQ envelopes, backoff | P1 ✅ |
 | `research/` | Python EDA and GARCH baseline | P4 |
 | `eval/` | Detector backtest, streaming equality, agent evaluation | P4 |
 | `infra/` | Compose stack, Timescale migrations, Grafana | P0 ✅ / P5 |
@@ -62,7 +63,7 @@ Topic names are configuration, not constants. The replay suffix and DLQ suffix l
 - Reconnects use exponential backoff with jitter.
 - Graceful shutdown stops polling, drains in-flight work and commits offsets.
 
-## 6. Storage (planned P1)
+## 6. Storage (P1)
 
 TimescaleDB is the only durable store. Firebase is removed.
 

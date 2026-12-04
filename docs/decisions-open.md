@@ -53,6 +53,14 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Assumption:** The Telegram node is implemented and disabled when `TELEGRAM_ENABLED=false`. Reports are still persisted and shown in the dashboard.
 - **Rationale:** The delivery requirement can be verified once credentials are available without blocking the rest of P3.
 
+### A7 — Replay writes share the live Timescale tables
+
+- **Date:** 2026-12-04
+- **Status:** Locked for P1
+- **Question:** The specification keys volatility rows by `(symbol, ts)` and alerts by `(alert_id, type)`, but replay must not silently overwrite live data.
+- **Assumption:** Replay mode consumes `*-replay` topics with a `-replay` consumer group and writes to the same tables with `source='replay'`. A replay run must target a separate database or a cleared dataset; it is not run concurrently with live ingestion.
+- **Rationale:** Keeps the specified primary keys and lets the identical sink code path be exercised without inventing a parallel schema. The source column preserves provenance for inspection.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

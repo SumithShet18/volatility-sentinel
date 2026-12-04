@@ -6,12 +6,12 @@ Real-time cryptocurrency volatility detection on Apache Kafka, with an evidence-
 
 ## Status
 
-**Phase P0 — Foundation** is implemented. Streaming, API, dashboard, agents and evaluation are planned in phases P1–P5.
+**Phase P0 — Foundation** and **Phase P1 — Streaming core** are implemented. API, dashboard, agents and evaluation are planned in phases P2–P5.
 
 | Phase | Scope | Status |
 |---|---|---|
 | P0 | Monorepo, typed config, shared schemas, Kafka + TimescaleDB, CI | ✅ |
-| P1 | Producer, pure detector, processor, sink | ⏳ |
+| P1 | Producer, pure detector, processor, sink | ✅ |
 | P2 | REST + SSE API, React dashboard on real data | ⏳ |
 | P3 | LangGraph investigation service, tools, guardrails | ⏳ |
 | P4 | Detector and agent evaluation, committed results | ⏳ |
@@ -65,12 +65,41 @@ cd volatility-sentinel
 cp .env.example .env
 npm install
 npm run infra:up
+npm run db:migrate      # apply Timescale migrations
 npm run lint
 npm run typecheck
 npm test
 ```
 
-Kafka is exposed on `localhost:9092`; TimescaleDB on `localhost:5432` with database `volsentry`.
+Run the streaming services in three terminals while the infrastructure is up:
+
+```bash
+npm run start:sink       # http://localhost:3004/healthz
+npm run start:processor  # http://localhost:3003/healthz
+npm run start:producer   # http://localhost:3002/healthz
+```
+
+Each service exposes Prometheus metrics at `/metrics`. Kafka is exposed on `localhost:9092`; TimescaleDB on `localhost:5432` with database `volsentry`.
+
+### Replay and offline equivalence
+
+The replay producer downloads closed candles, runs the detector offline, and optionally publishes the same candles to `crypto-klines-1m-replay`:
+
+```bash
+# Offline backtest only (writes .cache/replay-expected.json)
+npm run replay -w @volsentry/producer -- --from=2022-05-01T00:00:00Z --to=2022-06-01T00:00:00Z --symbols=BTCUSDT --publish
+
+# Consume the replay topics into a separate database
+$env:REPLAY_MODE='true'
+$env:DATABASE_URL='postgres://volsentry:volsentry_dev@localhost:5432/volsentry_replay'
+npm run start:processor
+npm run start:sink
+
+# Compare persisted alerts with the offline result
+npm run verify-replay -w @volsentry/sink
+```
+
+Replay writes to the same tables with `source = 'replay'`; point `DATABASE_URL` at a separate database or clear the tables first ([decision A7](docs/decisions-open.md)).
 
 ```bash
 npm run infra:logs     # follow infrastructure logs
@@ -84,7 +113,8 @@ apps/                  producer, processor, sink, agents, api, web
 packages/
   config/              typed YAML + environment configuration
   schemas/             zod contracts for events, alerts and reports
-  detector/            pure detection library (P1)
+  detector/            pure detection library
+  messaging/           topic plan, DLQ envelopes and backoff helpers
   agents-core/         graph, tools, guardrails (P3)
 research/              Python EDA and GARCH baseline (P4)
 eval/                  backtest and agent evaluation (P4)
@@ -99,6 +129,8 @@ All non-secret configuration lives in [`config/default.yaml`](config/default.yam
 | Variable | Required | Purpose |
 |---|---|---|
 | `KAFKA_BROKERS` | No | Override Kafka bootstrap servers |
+| `BINANCE_REST_URL` | No | Override the REST kline endpoint |
+| `BINANCE_WS_URLS` | No | Comma-separated WebSocket endpoints for fallback |
 | `DATABASE_URL` | No | Override the local Timescale connection string |
 | `GEMINI_API_KEY` | P3 | Primary LLM provider |
 | `OPENROUTER_API_KEY` | P3 | Fallback LLM provider |
