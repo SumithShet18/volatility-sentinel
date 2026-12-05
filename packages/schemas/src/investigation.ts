@@ -1,17 +1,7 @@
 import { z } from 'zod';
+import { agentIdSchema } from './agent.js';
 import { isoTimestampSchema, nonNegativeNumberSchema, urlSchema } from './common.js';
 import { thresholdProposalSchema } from './threshold.js';
-
-export const agentIdSchema = z.enum([
-  'supervisor',
-  'anomaly_investigator',
-  'market_analyst',
-  'historical_analogue',
-  'news_intelligence',
-  'risk_assessor',
-  'reporter',
-]);
-export type AgentId = z.infer<typeof agentIdSchema>;
 
 export const riskLevelSchema = z.enum(['Low', 'Medium', 'High', 'Critical']);
 export type RiskLevel = z.infer<typeof riskLevelSchema>;

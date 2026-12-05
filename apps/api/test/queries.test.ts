@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  mapAgentPlan,
+  mapAgentTrace,
   mapAlert,
   mapCandle,
   mapEpisode,
+  mapHandoff,
   mapInvestigationSummary,
   mapProposal,
   mapVolatilityPoint,
@@ -10,6 +13,7 @@ import {
   readAlerts,
   readCandles,
   readFreshness,
+  readInvestigation,
   readProposals,
   readVolatility,
   type Queryable,
@@ -54,6 +58,41 @@ const alertRow = {
   source: 'live' as const,
 };
 
+const investigationReport = {
+  schemaVersion: '1.0',
+  investigationId: 'inv-1',
+  alertId: 'BTCUSDT-1',
+  symbol: 'BTCUSDT',
+  trigger: 'alert',
+  createdAt: '2026-10-01T00:00:59.999Z',
+  headline: 'Volatility spike',
+  risk: {
+    level: 'High',
+    score: 70,
+    deterministic: 70,
+    adjustment: 0,
+    justification: 'Deterministic score from detector evidence.',
+  },
+  executiveSummary: 'Short-lived volatility spike.',
+  findings: [],
+  analogues: [],
+  sources: [],
+  recommendedActions: [],
+  thresholdProposal: null,
+  route: {
+    mandatory: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+    selected: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+    llmAdditions: [],
+    shortCircuited: false,
+    rechecks: 0,
+  },
+  trace: [],
+  groundedness: { score: 1, checkedNumbers: 0, ungroundedNumbers: [] },
+  degradedFlags: [],
+  usage: { tokens: 0, costUsd: 0 },
+  durationMs: 12,
+};
+
 function fakeDb(
   rows: Record<string, unknown[]>,
 ): Queryable & { calls: Array<{ text: string; values?: readonly unknown[] }> } {
@@ -69,6 +108,9 @@ function fakeDb(
       if (text.includes('FROM candles')) return { rows: (rows.candles ?? []) as T[] };
       if (text.includes('FROM alerts')) return { rows: (rows.alerts ?? []) as T[] };
       if (text.includes('FROM episodes')) return { rows: (rows.episodes ?? []) as T[] };
+      if (text.includes('FROM agent_plans')) return { rows: (rows.plans ?? []) as T[] };
+      if (text.includes('FROM agent_traces')) return { rows: (rows.traces ?? []) as T[] };
+      if (text.includes('FROM handoffs')) return { rows: (rows.handoffs ?? []) as T[] };
       if (text.includes('FROM investigations')) return { rows: (rows.investigations ?? []) as T[] };
       if (text.includes('FROM threshold_proposals')) {
         return { rows: (rows.proposals ?? []) as T[] };
@@ -165,6 +207,62 @@ describe('row mappers', () => {
     expect(proposal.status).toBe('pending');
     expect(proposal.proposed.highZ).toBe(4);
   });
+
+  it('maps stored plans, detailed traces and handoffs', () => {
+    const plan = mapAgentPlan({
+      plan_id: 'plan-1',
+      investigation_id: 'inv-1',
+      created_at: '2026-10-01T00:00:00.000Z',
+      revision: '0',
+      selected_by: 'policy',
+      goals: [
+        {
+          id: 'g1',
+          description: 'Establish significance',
+          priority: 1,
+          status: 'planned',
+        },
+      ],
+      specialists: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+      rationale: 'Mandatory route.',
+      policy_version: 'policy-1',
+    });
+    expect(plan.revision).toBe(0);
+    expect(plan.specialists).toContain('reporter');
+
+    const trace = mapAgentTrace({
+      trace_id: 'trace-1',
+      investigation_id: 'inv-1',
+      agent: 'anomaly_investigator',
+      node: 'anomaly_investigator',
+      started_at: '2026-10-01T00:00:01.000Z',
+      duration_ms: '12',
+      status: 'completed',
+      tool_calls: [],
+      llm_calls: '1',
+      input_tokens: '100',
+      output_tokens: '20',
+      cost_usd: '0.0001',
+      degraded: false,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      error: null,
+    });
+    expect(trace.costUsd).toBeCloseTo(0.0001);
+    expect(trace.provider).toBe('gemini');
+
+    const handoff = mapHandoff({
+      handoff_id: 'h1',
+      investigation_id: 'inv-1',
+      from_agent: 'anomaly_investigator',
+      to_agent: 'market_analyst',
+      reason: 'Need cross-asset context.',
+      depth: '1',
+      status: 'accepted',
+      created_at: '2026-10-01T00:00:02.000Z',
+    });
+    expect(handoff.depth).toBe(1);
+  });
 });
 
 describe('read queries', () => {
@@ -243,6 +341,103 @@ describe('read queries', () => {
     const rows = await readProposals(db, { status: 'pending', limit: 20 });
     expect(rows).toEqual([]);
     expect(db.calls[0]?.values).toEqual(['pending', 20]);
+  });
+
+  it('reads an investigation with its plan, trace, handoffs and proposal', async () => {
+    const db = fakeDb({
+      investigations: [
+        {
+          investigation_id: 'inv-1',
+          alert_id: 'BTCUSDT-1',
+          symbol: 'BTCUSDT',
+          created_at: '2026-10-01T00:00:00.000Z',
+          risk_level: 'High',
+          risk_score: 70,
+          headline: 'Volatility spike',
+          source: 'live',
+          inserted_at: '2026-10-01T00:00:01.000Z',
+          report: investigationReport,
+        },
+      ],
+      plans: [
+        {
+          plan_id: 'plan-1',
+          investigation_id: 'inv-1',
+          created_at: '2026-10-01T00:00:00.000Z',
+          revision: 0,
+          selected_by: 'policy',
+          goals: [
+            {
+              id: 'g1',
+              description: 'Establish significance',
+              priority: 1,
+              status: 'planned',
+            },
+          ],
+          specialists: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+          rationale: 'Mandatory route.',
+          policy_version: 'policy-1',
+        },
+      ],
+      traces: [
+        {
+          trace_id: 'trace-1',
+          investigation_id: 'inv-1',
+          agent: 'reporter',
+          node: 'reporter',
+          started_at: '2026-10-01T00:00:02.000Z',
+          duration_ms: 1,
+          status: 'completed',
+          tool_calls: [],
+          llm_calls: 1,
+          input_tokens: 10,
+          output_tokens: 5,
+          cost_usd: 0.00001,
+          degraded: false,
+          provider: null,
+          model: null,
+          error: null,
+        },
+      ],
+      handoffs: [
+        {
+          handoff_id: 'h1',
+          investigation_id: 'inv-1',
+          from_agent: 'anomaly_investigator',
+          to_agent: 'market_analyst',
+          reason: 'Need cross-asset context.',
+          depth: 1,
+          status: 'accepted',
+          created_at: '2026-10-01T00:00:02.000Z',
+        },
+      ],
+      proposals: [
+        {
+          id: 'p1',
+          investigation_id: 'inv-1',
+          created_at: '2026-10-01T00:00:03.000Z',
+          base_config_version: 'abc',
+          proposed: { elevatedZ: 2.5, highZ: 4, exitZ: 1.5, cooldownMinutes: 30 },
+          rationale: 'Loosen thresholds',
+          evidence: ['https://example.com/evidence'],
+          status: 'pending',
+          decided_at: null,
+          decided_by: null,
+        },
+      ],
+    });
+
+    const detail = await readInvestigation(db, 'inv-1');
+    expect(detail?.report.headline).toBe('Volatility spike');
+    expect(detail?.plan?.planId).toBe('plan-1');
+    expect(detail?.traces[0]?.traceId).toBe('trace-1');
+    expect(detail?.handoffs[0]?.handoffId).toBe('h1');
+    expect(detail?.proposal?.id).toBe('p1');
+  });
+
+  it('returns null when the investigation does not exist', async () => {
+    const db = fakeDb({});
+    await expect(readInvestigation(db, 'missing')).resolves.toBeNull();
   });
 
   it('reports freshness for the requested symbols', async () => {

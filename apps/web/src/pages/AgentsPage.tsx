@@ -3,7 +3,7 @@ import { Bot, GitBranch, ShieldCheck, Sparkles } from 'lucide-react';
 import { CoinChip } from '../components/CoinChip';
 import { EmptyState, ErrorNotice, Loading, Panel } from '../components/AsyncState';
 import { useApi } from '../hooks/useApi';
-import { api } from '../lib/api';
+import { api, type InvestigationDetail } from '../lib/api';
 import { EM_DASH, formatTimestamp } from '../lib/format';
 
 const RISK_STYLE: Record<string, string> = {
@@ -12,6 +12,57 @@ const RISK_STYLE: Record<string, string> = {
   High: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
   Critical: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
 };
+
+function ToolCallList({ traces }: { traces: InvestigationDetail['traces'] }) {
+  const calls = traces.flatMap((trace) =>
+    trace.toolCalls.map((call) => ({ ...call, agent: trace.agent })),
+  );
+
+  if (calls.length === 0) {
+    return <div className="text-[11px] text-slate-500">No tool calls stored for this report.</div>;
+  }
+
+  return (
+    <div className="space-y-2">
+      {calls.map((call) => (
+        <details
+          key={`${call.agent}-${call.toolCallId}`}
+          className="rounded-lg border border-slate-800 bg-slate-950/50 p-2"
+        >
+          <summary className="cursor-pointer font-mono text-[11px] text-slate-300">
+            {call.agent} · {call.name} · {call.latencyMs}ms · {call.ok ? 'ok' : 'failed'}
+          </summary>
+          <div className="mt-2 space-y-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Input
+              </div>
+              <pre className="mt-1 max-h-48 overflow-auto rounded border border-slate-800 bg-slate-950 p-2 text-[10px] text-slate-300">
+                {JSON.stringify(call.args, null, 2)}
+              </pre>
+            </div>
+            {call.output !== undefined && (
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Output
+                </div>
+                <pre className="mt-1 max-h-64 overflow-auto rounded border border-slate-800 bg-slate-950 p-2 text-[10px] text-slate-300">
+                  {JSON.stringify(call.output, null, 2)}
+                </pre>
+              </div>
+            )}
+            {call.error && (
+              <div className="text-[11px] text-rose-300">Tool error: {call.error}</div>
+            )}
+            <div className="font-mono text-[10px] text-slate-500">
+              output hash {call.outputHash}
+            </div>
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
 
 export function AgentsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -58,7 +109,7 @@ export function AgentsPage() {
           ) : (list.data?.rows.length ?? 0) === 0 ? (
             <EmptyState
               title="No investigation reports yet"
-              detail="The LangGraph investigation layer is introduced in P3. Until it publishes reports, this page stays empty rather than showing fabricated findings."
+              detail="The agents service writes reports here after investigating an alert. Until the first report is persisted, this page stays empty rather than showing fabricated findings."
             />
           ) : (
             <div className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
@@ -130,6 +181,74 @@ export function AgentsPage() {
                   ms · {detail.data.report.usage.tokens} tokens · $
                   {detail.data.report.usage.costUsd.toFixed(4)}
                 </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Stored plan
+                </div>
+                {!detail.data.plan ? (
+                  <div className="text-[11px] text-slate-500">
+                    No plan row was stored for this investigation.
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3 text-[11px] text-slate-300">
+                    <div className="font-mono text-[10px] text-slate-500">
+                      revision {detail.data.plan.revision} · selected by{' '}
+                      {detail.data.plan.selectedBy} · policy {detail.data.plan.policyVersion}
+                    </div>
+                    <div className="mt-2 font-mono text-[11px]">
+                      Specialists: {detail.data.plan.specialists.join(' → ')}
+                    </div>
+                    <ul className="mt-2 space-y-1">
+                      {detail.data.plan.goals.map((goal) => (
+                        <li key={goal.id}>
+                          <span className="font-mono text-[10px] uppercase text-slate-500">
+                            [{goal.status}]
+                          </span>{' '}
+                          P{goal.priority} {goal.description}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 text-[11px] text-slate-400">{detail.data.plan.rationale}</p>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Peer handoffs
+                </div>
+                {detail.data.handoffs.length === 0 ? (
+                  <div className="text-[11px] text-slate-500">
+                    No peer handoffs were recorded for this investigation.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {detail.data.handoffs.map((handoff) => (
+                      <div
+                        key={handoff.handoffId}
+                        className="rounded-lg border border-slate-800 bg-slate-950/50 p-2 text-[11px]"
+                      >
+                        <div className="font-mono text-slate-300">
+                          {handoff.fromAgent} → {handoff.toAgent} · depth {handoff.depth} ·{' '}
+                          {handoff.status}
+                        </div>
+                        <div className="mt-1 text-slate-400">{handoff.reason}</div>
+                        <div className="mt-1 font-mono text-[10px] text-slate-500">
+                          {formatTimestamp(handoff.createdAt)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Tool calls
+                </div>
+                <ToolCallList traces={detail.data.traces} />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -252,6 +371,33 @@ export function AgentsPage() {
                       </li>
                     ))}
                   </ul>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Threshold proposal
+                </div>
+                {!detail.data.proposal ? (
+                  <div className="text-[11px] text-slate-500">
+                    This investigation did not propose a detector threshold change.
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-slate-200">{detail.data.proposal.id}</span>
+                      <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[10px] uppercase text-slate-300">
+                        {detail.data.proposal.status}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-slate-400">{detail.data.proposal.rationale}</div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[10px] text-slate-400 sm:grid-cols-4">
+                      <span>elevated {detail.data.proposal.proposed.elevatedZ}σ</span>
+                      <span>high {detail.data.proposal.proposed.highZ}σ</span>
+                      <span>exit {detail.data.proposal.proposed.exitZ}σ</span>
+                      <span>cooldown {detail.data.proposal.proposed.cooldownMinutes}m</span>
+                    </div>
+                  </div>
                 )}
               </div>
             </div>

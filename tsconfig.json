@@ -10,6 +10,13 @@
       "@volsentry/messaging": ["packages/messaging/src/index.ts"]
     }
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts", "eval/**/*.ts", "vitest.config.ts"],
+  "include": [
+    "packages/**/*.ts",
+    "apps/**/*.ts",
+    "eval/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "vitest.integration.config.ts"
+  ],
   "exclude": ["apps/web/**", "**/dist/**", "**/node_modules/**"]
 }

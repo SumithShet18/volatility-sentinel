@@ -246,6 +246,9 @@ describe('read API', () => {
       });
       expect(detail.statusCode).toBe(200);
       expect(detail.json().report.risk.score).toBe(70);
+      expect(detail.json().plans).toEqual([]);
+      expect(detail.json().traces).toEqual([]);
+      expect(detail.json().handoffs).toEqual([]);
 
       const missing = await server.inject({
         method: 'GET',

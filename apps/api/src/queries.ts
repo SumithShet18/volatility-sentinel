@@ -1,4 +1,7 @@
 import {
+  agentPlanSchema,
+  agentTraceSchema,
+  handoffSchema,
   investigationReportSchema,
   thresholdProposalSchema,
   type AlertEvent,
@@ -446,23 +449,156 @@ export async function readInvestigations(
   };
 }
 
+export interface AgentPlanRow {
+  plan_id: string;
+  investigation_id: string;
+  created_at: Date | string;
+  revision: number | string;
+  selected_by: 'policy' | 'supervisor' | 'revision';
+  goals: unknown;
+  specialists: unknown;
+  rationale: string;
+  policy_version: string;
+}
+
+export function mapAgentPlan(row: AgentPlanRow) {
+  return agentPlanSchema.parse({
+    planId: row.plan_id,
+    investigationId: row.investigation_id,
+    createdAt: toIso(row.created_at),
+    revision: num(row.revision),
+    selectedBy: row.selected_by,
+    goals: row.goals,
+    specialists: row.specialists,
+    rationale: row.rationale,
+    policyVersion: row.policy_version,
+  });
+}
+
+export interface AgentTraceRow {
+  trace_id: string;
+  investigation_id: string;
+  agent: string;
+  node: string;
+  started_at: Date | string;
+  duration_ms: number | string;
+  status: 'completed' | 'skipped' | 'degraded' | 'failed';
+  tool_calls: unknown;
+  llm_calls: number | string;
+  input_tokens: number | string;
+  output_tokens: number | string;
+  cost_usd: number | string;
+  degraded: boolean;
+  provider: string | null;
+  model: string | null;
+  error: string | null;
+}
+
+export function mapAgentTrace(row: AgentTraceRow) {
+  return agentTraceSchema.parse({
+    traceId: row.trace_id,
+    investigationId: row.investigation_id,
+    agent: row.agent,
+    node: row.node,
+    startedAt: toIso(row.started_at),
+    durationMs: num(row.duration_ms),
+    status: row.status,
+    toolCalls: row.tool_calls,
+    llmCalls: num(row.llm_calls),
+    inputTokens: num(row.input_tokens),
+    outputTokens: num(row.output_tokens),
+    costUsd: num(row.cost_usd),
+    degraded: row.degraded,
+    provider: row.provider ?? undefined,
+    model: row.model ?? undefined,
+    error: row.error ?? undefined,
+  });
+}
+
+export interface HandoffRow {
+  handoff_id: string;
+  investigation_id: string;
+  from_agent: string;
+  to_agent: string;
+  reason: string;
+  depth: number | string;
+  status: 'requested' | 'accepted' | 'completed' | 'rejected';
+  created_at: Date | string;
+}
+
+export function mapHandoff(row: HandoffRow) {
+  return handoffSchema.parse({
+    handoffId: row.handoff_id,
+    investigationId: row.investigation_id,
+    fromAgent: row.from_agent,
+    toAgent: row.to_agent,
+    reason: row.reason,
+    depth: num(row.depth),
+    status: row.status,
+    createdAt: toIso(row.created_at),
+  });
+}
+
 export async function readInvestigation(
   db: Queryable,
   id: string,
 ): Promise<z.infer<typeof investigationResponseSchema> | null> {
-  const result = await db.query<InvestigationRow>(
-    `SELECT report, source, inserted_at
-     FROM investigations
-     WHERE investigation_id = $1`,
-    [id],
-  );
-  const row = result.rows[0];
+  const [investigation, plans, traces, handoffs, proposals] = await Promise.all([
+    db.query<InvestigationRow>(
+      `SELECT report, source, inserted_at
+       FROM investigations
+       WHERE investigation_id = $1`,
+      [id],
+    ),
+    db.query<AgentPlanRow>(
+      `SELECT plan_id, investigation_id, created_at, revision, selected_by,
+              goals, specialists, rationale, policy_version
+       FROM agent_plans
+       WHERE investigation_id = $1
+       ORDER BY revision DESC`,
+      [id],
+    ),
+    db.query<AgentTraceRow>(
+      `SELECT trace_id, investigation_id, agent, node, started_at, duration_ms,
+              status, tool_calls, llm_calls, input_tokens, output_tokens,
+              cost_usd, degraded, provider, model, error
+       FROM agent_traces
+       WHERE investigation_id = $1
+       ORDER BY started_at ASC`,
+      [id],
+    ),
+    db.query<HandoffRow>(
+      `SELECT handoff_id, investigation_id, from_agent, to_agent, reason,
+              depth, status, created_at
+       FROM handoffs
+       WHERE investigation_id = $1
+       ORDER BY created_at ASC`,
+      [id],
+    ),
+    db.query<ProposalRow>(
+      `SELECT id, investigation_id, created_at, base_config_version,
+              proposed, rationale, evidence, status, decided_at, decided_by
+       FROM threshold_proposals
+       WHERE investigation_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [id],
+    ),
+  ]);
+
+  const row = investigation.rows[0];
   if (!row) return null;
 
+  const mappedPlans = plans.rows.map(mapAgentPlan);
   return {
     source: row.source,
     insertedAt: toIso(row.inserted_at),
     report: investigationReportSchema.parse(row.report),
+    plan: mappedPlans[0] ?? null,
+    plans: mappedPlans,
+    traces: traces.rows.map(mapAgentTrace),
+    handoffs: handoffs.rows.map(mapHandoff),
+    proposal: proposals.rows[0] ? mapProposal(proposals.rows[0]) : null,
   };
 }
 

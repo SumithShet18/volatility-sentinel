@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import {
+  agentPlanSchema,
+  agentTraceSchema,
   alertTypeSchema,
+  handoffSchema,
   investigationReportSchema,
   isoTimestampSchema,
   riskLevelSchema,
@@ -243,6 +246,11 @@ export const investigationResponseSchema = z
     source: sourceSchema,
     insertedAt: isoTimestampSchema,
     report: investigationReportSchema,
+    plan: agentPlanSchema.nullable(),
+    plans: z.array(agentPlanSchema),
+    traces: z.array(agentTraceSchema),
+    handoffs: z.array(handoffSchema),
+    proposal: thresholdProposalSchema.nullable(),
   })
   .strict();
 

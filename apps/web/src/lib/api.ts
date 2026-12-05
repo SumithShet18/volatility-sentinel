@@ -100,6 +100,64 @@ export interface InvestigationSummary {
   headline: string;
 }
 
+export interface AgentPlan {
+  planId: string;
+  investigationId: string;
+  createdAt: string;
+  revision: number;
+  selectedBy: 'policy' | 'supervisor' | 'revision';
+  goals: Array<{
+    id: string;
+    description: string;
+    priority: number;
+    status: 'planned' | 'completed' | 'skipped' | 'degraded';
+  }>;
+  specialists: string[];
+  rationale: string;
+  policyVersion: string;
+}
+
+export interface ToolInvocation {
+  toolCallId: string;
+  name: string;
+  args: Record<string, unknown>;
+  output?: unknown;
+  outputHash: string;
+  latencyMs: number;
+  ok: boolean;
+  error?: string;
+}
+
+export interface AgentTrace {
+  traceId: string;
+  investigationId: string;
+  agent: string;
+  node: string;
+  startedAt: string;
+  durationMs: number;
+  status: 'completed' | 'skipped' | 'degraded' | 'failed';
+  toolCalls: ToolInvocation[];
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  degraded: boolean;
+  provider?: string;
+  model?: string;
+  error?: string;
+}
+
+export interface Handoff {
+  handoffId: string;
+  investigationId: string;
+  fromAgent: string;
+  toAgent: string;
+  reason: string;
+  depth: number;
+  status: 'requested' | 'accepted' | 'completed' | 'rejected';
+  createdAt: string;
+}
+
 export interface InvestigationDetail {
   source: Source;
   insertedAt: string;
@@ -163,6 +221,11 @@ export interface InvestigationDetail {
     usage: { tokens: number; costUsd: number };
     durationMs: number;
   };
+  plan: AgentPlan | null;
+  plans: AgentPlan[];
+  traces: AgentTrace[];
+  handoffs: Handoff[];
+  proposal: ThresholdProposal | null;
 }
 
 export interface ThresholdProposal {
