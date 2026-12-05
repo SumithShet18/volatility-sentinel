@@ -1,0 +1,29 @@
+{
+  "name": "@volsentry/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.1.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "^9.5.2",
+    "@volsentry/config": "0.1.0",
+    "@volsentry/messaging": "0.1.0",
+    "@volsentry/schemas": "0.1.0",
+    "fastify": "^5.12.8",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "prom-client": "^15.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

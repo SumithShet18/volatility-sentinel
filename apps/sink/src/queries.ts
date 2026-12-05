@@ -1,4 +1,63 @@
-import type { AlertEvent, VolatilityRow } from '@volsentry/schemas';
+import type { AlertEvent, Kline, VolatilityRow } from '@volsentry/schemas';
+
+export type CandleSource = 'live' | 'replay' | 'archive';
+
+const CANDLE_COLUMNS = `
+  symbol, ts, open_time, close_time,
+  open, high, low, close,
+  volume, quote_volume, trades, source
+`;
+
+const CANDLE_CONFLICT = `
+ON CONFLICT (symbol, ts) DO UPDATE SET
+  open_time = EXCLUDED.open_time,
+  close_time = EXCLUDED.close_time,
+  open = EXCLUDED.open,
+  high = EXCLUDED.high,
+  low = EXCLUDED.low,
+  close = EXCLUDED.close,
+  volume = EXCLUDED.volume,
+  quote_volume = EXCLUDED.quote_volume,
+  trades = EXCLUDED.trades,
+  source = EXCLUDED.source
+`;
+
+/** Builds one multi-row candle upsert; duplicate open times keep the last row. */
+export function candleBulkInsert(
+  rows: readonly Kline[],
+  source: CandleSource,
+): { text: string; values: unknown[] } {
+  const unique = [...new Map(rows.map((row) => [`${row.symbol}|${row.openTime}`, row])).values()];
+  const values: unknown[] = [];
+  const tuples = unique.map((row) => {
+    const params = candleParams(row, source);
+    const placeholders = params.map((_, index) => `$${values.length + index + 1}`);
+    values.push(...params);
+    return `(${placeholders.join(', ')})`;
+  });
+
+  return {
+    text: `INSERT INTO candles (${CANDLE_COLUMNS}) VALUES ${tuples.join(', ')} ${CANDLE_CONFLICT}`,
+    values,
+  };
+}
+
+export function candleParams(row: Kline, source: CandleSource): unknown[] {
+  return [
+    row.symbol,
+    new Date(row.closeTime).toISOString(),
+    row.openTime,
+    row.closeTime,
+    row.open,
+    row.high,
+    row.low,
+    row.close,
+    row.volume,
+    row.quoteVolume,
+    row.trades,
+    source,
+  ];
+}
 
 const VOLATILITY_COLUMNS = `
   symbol, ts, open_time, close,

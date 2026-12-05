@@ -23,7 +23,12 @@ describe('configuration', () => {
     expect(config.detector.baselineWindowMinutes / config.detector.baselineGridMinutes).toBe(96);
     expect(config.binance.symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
     expect(config.api.corsOrigins).toEqual(['http://localhost:3000']);
-    expect(config.services).toEqual({ producerPort: 3002, processorPort: 3003, sinkPort: 3004 });
+    expect(config.services).toEqual({
+      host: '127.0.0.1',
+      producerPort: 3002,
+      processorPort: 3003,
+      sinkPort: 3004,
+    });
     expect(config.runtime.replayMode).toBe(false);
     expect(config.telegram.enabled).toBe(false);
     expect(config.agents.secrets).toEqual({});
@@ -34,6 +39,7 @@ describe('configuration', () => {
       NODE_ENV: 'production',
       LOG_LEVEL: 'debug',
       API_PORT: '4000',
+      SERVICE_HEALTH_HOST: 'services.internal',
       PRODUCER_PORT: '4102',
       PROCESSOR_PORT: '4103',
       SINK_PORT: '4104',
@@ -80,7 +86,12 @@ describe('configuration', () => {
     expect(config.api.port).toBe(4000);
     expect(config.api.corsOrigins).toEqual(['https://one.example', 'https://two.example']);
     expect(config.api.adminToken).toBe('0123456789abcdef');
-    expect(config.services).toEqual({ producerPort: 4102, processorPort: 4103, sinkPort: 4104 });
+    expect(config.services).toEqual({
+      host: 'services.internal',
+      producerPort: 4102,
+      processorPort: 4103,
+      sinkPort: 4104,
+    });
     expect(config.runtime.replayMode).toBe(true);
     expect(config.kafka.brokers).toEqual(['kafka-1:9092', 'kafka-2:9092']);
     expect(config.kafka.clientId).toBe('test-client');

@@ -7,8 +7,10 @@ import { configVersion, loadConfig } from '@volsentry/config';
 import { buildDlqEnvelope, decodeMessage, dlqTopic, topicNames } from '@volsentry/messaging';
 import {
   alertEventSchema,
+  klineSchema,
   volatilityRowSchema,
   type AlertEvent,
+  type Kline,
   type VolatilityRow,
 } from '@volsentry/schemas';
 import { createSinkConsumer } from './kafka.js';
@@ -19,6 +21,7 @@ import {
   DETECTOR_CONFIG_INSERT,
   EPISODE_UPSERT,
   alertParams,
+  candleBulkInsert,
   episodeParams,
   volatilityBulkInsert,
 } from './queries.js';
@@ -44,7 +47,7 @@ await pool.query(DETECTOR_CONFIG_INSERT, [
 const kafka = await createSinkConsumer(
   config,
   replay ? `${config.kafka.consumerGroups.sink}-replay` : config.kafka.consumerGroups.sink,
-  [names.volatility, names.alerts],
+  [names.klines, names.volatility, names.alerts],
   replay,
 );
 
@@ -67,6 +70,18 @@ async function routeToDlq(
   });
   logger.warn({ topic, partition, offset, reason }, 'message routed to DLQ');
   metrics.invalid.inc();
+}
+
+async function writeCandleBatch(candles: readonly Kline[]): Promise<void> {
+  if (candles.length === 0) return;
+  for (let start = 0; start < candles.length; start += 1000) {
+    const { text, values } = candleBulkInsert(
+      candles.slice(start, start + 1000),
+      replay ? 'replay' : 'live',
+    );
+    await pool.query(text, values);
+  }
+  metrics.candles.inc(candles.length);
 }
 
 async function writeVolatilityBatch(rows: readonly VolatilityRow[]): Promise<void> {
@@ -107,12 +122,20 @@ async function handleBatch({
   if (!isRunning() || isStale()) return;
 
   const { topic, partition, messages } = batch;
+  const candles: Kline[] = [];
   const rows: VolatilityRow[] = [];
   const alerts: AlertEvent[] = [];
 
   for (const message of messages) {
     const raw = message.value?.toString('utf8') ?? '';
-    if (topic === names.volatility) {
+    if (topic === names.klines) {
+      const decoded = decodeMessage(message.value ?? Buffer.from(''), klineSchema);
+      if (!decoded.ok) {
+        await routeToDlq(topic, partition, message.offset, raw, decoded.error);
+        continue;
+      }
+      if (decoded.value.isClosed) candles.push(decoded.value);
+    } else if (topic === names.volatility) {
       const decoded = decodeMessage(message.value ?? Buffer.from(''), volatilityRowSchema);
       if (!decoded.ok) {
         await routeToDlq(topic, partition, message.offset, raw, decoded.error);
@@ -130,6 +153,7 @@ async function handleBatch({
   }
 
   try {
+    await writeCandleBatch(candles);
     await writeVolatilityBatch(rows);
     await writeAlertBatch(alerts);
   } catch (error) {

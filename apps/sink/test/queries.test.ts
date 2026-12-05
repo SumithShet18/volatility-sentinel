@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { AlertEvent, VolatilityRow } from '@volsentry/schemas';
+import type { AlertEvent, Kline, VolatilityRow } from '@volsentry/schemas';
 import {
   alertParams,
+  candleBulkInsert,
+  candleParams,
   episodeParams,
   episodeShape,
   volatilityBulkInsert,
@@ -51,6 +53,21 @@ const baseAlert: AlertEvent = {
   source: 'live',
 };
 
+const candle: Kline = {
+  symbol: 'BTCUSDT',
+  openTime: 1_652_050_500_000,
+  closeTime: 1_652_050_559_999,
+  open: 30_000,
+  high: 30_100,
+  low: 29_900,
+  close: 30_050,
+  volume: 12.5,
+  quoteVolume: 375_000,
+  trades: 120,
+  isClosed: true,
+  ingestTime: 1_652_050_600_000,
+};
+
 describe('sink parameter mapping', () => {
   it('maps volatility rows in column order', () => {
     const params = volatilityParams(row);
@@ -78,6 +95,32 @@ describe('sink parameter mapping', () => {
     expect(bulk.text).toContain('$43, $44');
     expect(bulk.values).toHaveLength(44);
     expect(bulk.values[3]).toBe(2001);
+  });
+
+  it('maps candle rows and marks the archive source', () => {
+    const params = candleParams(candle, 'archive');
+    expect(params).toHaveLength(12);
+    expect(params[0]).toBe('BTCUSDT');
+    expect(params[1]).toBe(new Date(candle.closeTime).toISOString());
+    expect(params[11]).toBe('archive');
+  });
+
+  it('builds a multi-row candle upsert keyed by symbol and close time', () => {
+    const second = {
+      ...candle,
+      openTime: candle.openTime + 60_000,
+      closeTime: candle.closeTime + 60_000,
+      close: 30_075,
+    };
+    const duplicate = { ...candle, close: 30_025 };
+    const bulk = candleBulkInsert([candle, second, duplicate], 'live');
+
+    expect(bulk.text).toContain('ON CONFLICT (symbol, ts) DO UPDATE');
+    expect(bulk.text).toContain('$13, $14');
+    expect(bulk.text).toContain('$24');
+    expect(bulk.values).toHaveLength(24);
+    expect(bulk.values[7]).toBe(30_025);
+    expect(bulk.values[19]).toBe(30_075);
   });
 });
 

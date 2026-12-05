@@ -48,6 +48,7 @@ export const configSchema = z
       adminToken: z.string().min(16).optional(),
     }),
     services: z.object({
+      host: z.string().min(1),
       producerPort: z.number().int().min(1).max(65535),
       processorPort: z.number().int().min(1).max(65535),
       sinkPort: z.number().int().min(1).max(65535),
@@ -278,6 +279,7 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'API_PORT', ['api', 'port'], parseNumber);
   setFromEnv(root, env, 'CORS_ORIGINS', ['api', 'corsOrigins'], parseCsv);
   setFromEnv(root, env, 'ADMIN_API_TOKEN', ['api', 'adminToken']);
+  setFromEnv(root, env, 'SERVICE_HEALTH_HOST', ['services', 'host']);
   setFromEnv(root, env, 'PRODUCER_PORT', ['services', 'producerPort'], parseNumber);
   setFromEnv(root, env, 'PROCESSOR_PORT', ['services', 'processorPort'], parseNumber);
   setFromEnv(root, env, 'SINK_PORT', ['services', 'sinkPort'], parseNumber);

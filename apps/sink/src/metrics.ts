@@ -3,6 +3,7 @@ import { Counter, Registry } from 'prom-client';
 export interface SinkMetrics {
   registry: Registry;
   volatility: Counter;
+  candles: Counter;
   alerts: Counter<'type'>;
   invalid: Counter;
   dbErrors: Counter;
@@ -13,6 +14,11 @@ export function createSinkMetrics(): SinkMetrics {
   const volatility = new Counter({
     name: 'sink_volatility_written_total',
     help: 'Volatility rows upserted',
+    registers: [registry],
+  });
+  const candles = new Counter({
+    name: 'sink_candles_written_total',
+    help: 'Closed candles upserted',
     registers: [registry],
   });
   const alerts = new Counter({
@@ -32,5 +38,5 @@ export function createSinkMetrics(): SinkMetrics {
     registers: [registry],
   });
 
-  return { registry, volatility, alerts, invalid, dbErrors };
+  return { registry, volatility, candles, alerts, invalid, dbErrors };
 }

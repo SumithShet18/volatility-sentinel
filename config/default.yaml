@@ -13,6 +13,8 @@ api:
   # adminToken is supplied through ADMIN_API_TOKEN, never committed.
 
 services:
+  # Host used by the API to read the other services' /healthz endpoints.
+  host: 127.0.0.1
   producerPort: 3002
   processorPort: 3003
   sinkPort: 3004

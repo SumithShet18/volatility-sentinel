@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "migrate": "tsx src/migrate.ts",
+    "import-candles": "tsx src/import-candles.ts",
     "verify-replay": "tsx src/verify-replay.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
