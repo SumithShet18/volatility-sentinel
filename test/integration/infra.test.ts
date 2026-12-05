@@ -6,6 +6,7 @@ import { KafkaContainer, type StartedKafkaContainer } from '@testcontainers/kafk
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '@volsentry/config';
 import { topicPlan } from '@volsentry/messaging';
+import { ARCHIVE_FILE_UPSERT, archiveFileParams } from '../../apps/sink/src/archive-manifest.js';
 import { runMigrations } from '../../apps/sink/src/migrations.js';
 
 const configPath = fileURLToPath(new URL('../../config/default.yaml', import.meta.url));
@@ -79,7 +80,8 @@ describe('Testcontainers infrastructure', () => {
       SELECT name, to_regclass('public.' || name)::text AS reg
       FROM unnest(ARRAY[
         'agent_plans', 'agent_traces', 'handoffs', 'llm_usage',
-        'daily_llm_cost', 'investigation_requests', 'investigations'
+        'daily_llm_cost', 'investigation_requests', 'investigations',
+        'archive_files'
       ]) AS name
     `);
     for (const table of tables.rows) {
@@ -119,6 +121,25 @@ describe('Testcontainers infrastructure', () => {
         status: 'planned',
       },
     ]);
+
+    await database.query(
+      ARCHIVE_FILE_UPSERT,
+      archiveFileParams({
+        fileName: 'BTCUSDT-1m-2020-01.csv',
+        fileSha256: 'integration-hash',
+        symbol: 'BTCUSDT',
+        bytes: 1024,
+        rowCount: 44640,
+        firstOpenTime: Date.UTC(2020, 0, 1),
+        lastCloseTime: Date.UTC(2020, 1, 1) - 1,
+      }),
+    );
+    const manifest = await database.query<{ row_count: number; symbol: string }>(
+      'SELECT row_count, symbol FROM archive_files WHERE file_sha256 = $1',
+      ['integration-hash'],
+    );
+    expect(manifest.rows[0]?.row_count).toBe(44640);
+    expect(manifest.rows[0]?.symbol).toBe('BTCUSDT');
   });
 
   it('creates and consumes through a real Kafka broker', async () => {

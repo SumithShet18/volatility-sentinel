@@ -9,8 +9,8 @@ Evaluation separates this project from a dashboard demo. It must be reproducible
 - Binance spot 1-minute klines for BTCUSDT, ETHUSDT and SOLUSDT.
 - 2020-01-01 to 2022-12-31; SOL starts at its listing date.
 - Monthly archives from `data.binance.vision`, verified against `.CHECKSUM`.
-- Stored as Parquet under `data/` (git-ignored) with a pinned manifest of file hashes.
-- Gaps are preserved as gaps.
+- Imported into TimescaleDB `candles` with `source='archive'` by `apps/sink/src/import-candles.ts --layout=monthly`. The SHA-256, byte size, row count and full-file range of every imported file are pinned in `archive_files` and in `infra/archive/binance-1m-2020-2022.manifest.json`. P4 will export Parquet under the git-ignored `data/` directory from the same pinned files; see assumption A11.
+- Gaps are preserved as gaps: the importer inserts only CSV rows and never fills or interpolates minutes.
 
 ## 2. Ground truth
 

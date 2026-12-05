@@ -1,0 +1,913 @@
+{
+  "files": [
+    {
+      "fileName": "BTCUSDT-1m-2020-01.csv",
+      "sha256": "e0dd165b294294cfa3e2a27afb31817048c654a1d1893ab3acdc810ab0dfe3bd",
+      "symbol": "BTCUSDT",
+      "bytes": 6460650,
+      "rows": 44640,
+      "firstOpenTime": "2020-01-01T00:00:00.000Z",
+      "lastCloseTime": "2020-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-02.csv",
+      "sha256": "9729203de674120dfb1eed340059421998e07acd262fffa365b8d182461d959d",
+      "symbol": "BTCUSDT",
+      "bytes": 6036176,
+      "rows": 41346,
+      "firstOpenTime": "2020-02-01T00:00:00.000Z",
+      "lastCloseTime": "2020-02-29T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-03.csv",
+      "sha256": "70e637f0175093e9030baa6a80ea587d3ca93aecface3dd676c124b9725e0c5b",
+      "symbol": "BTCUSDT",
+      "bytes": 6497967,
+      "rows": 44512,
+      "firstOpenTime": "2020-03-01T00:00:00.000Z",
+      "lastCloseTime": "2020-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-04.csv",
+      "sha256": "2e82ac13132a3bb248f5e0ee1c19f56e4dc022688d720a7b9452a568130ad07c",
+      "symbol": "BTCUSDT",
+      "bytes": 6253175,
+      "rows": 43050,
+      "firstOpenTime": "2020-04-01T00:00:00.000Z",
+      "lastCloseTime": "2020-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-05.csv",
+      "sha256": "a8d92e5398fb57db0e4d2ab040daca4d53c3695683d45edc0f43634e65d3ab86",
+      "symbol": "BTCUSDT",
+      "bytes": 6503222,
+      "rows": 44640,
+      "firstOpenTime": "2020-05-01T00:00:00.000Z",
+      "lastCloseTime": "2020-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-06.csv",
+      "sha256": "5b20216e4447e173996f674bf0367c2bcb3ffa22274108d0c62b3145179be40e",
+      "symbol": "BTCUSDT",
+      "bytes": 6219479,
+      "rows": 42990,
+      "firstOpenTime": "2020-06-01T00:00:00.000Z",
+      "lastCloseTime": "2020-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-07.csv",
+      "sha256": "41219f5f437ef14b7c5d371785ed1422783575700f8edb158d88031080f9c9d0",
+      "symbol": "BTCUSDT",
+      "bytes": 6487349,
+      "rows": 44640,
+      "firstOpenTime": "2020-07-01T00:00:00.000Z",
+      "lastCloseTime": "2020-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-08.csv",
+      "sha256": "b272068594a2dffcf500529550747e401f3c360dd44e439e29b897f1f26589ee",
+      "symbol": "BTCUSDT",
+      "bytes": 6683200,
+      "rows": 44640,
+      "firstOpenTime": "2020-08-01T00:00:00.000Z",
+      "lastCloseTime": "2020-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-09.csv",
+      "sha256": "59ea113e2cabc293f290f7b425015092696807ea2797b4198d59231188cfdd19",
+      "symbol": "BTCUSDT",
+      "bytes": 6452998,
+      "rows": 43200,
+      "firstOpenTime": "2020-09-01T00:00:00.000Z",
+      "lastCloseTime": "2020-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-10.csv",
+      "sha256": "021205340b5d866fb373b7b4a4b72cacb6d0a9f9d7b434c2b6385bbc3e6e005f",
+      "symbol": "BTCUSDT",
+      "bytes": 6652241,
+      "rows": 44640,
+      "firstOpenTime": "2020-10-01T00:00:00.000Z",
+      "lastCloseTime": "2020-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-11.csv",
+      "sha256": "6d27e11092b4c749a0bbc2432c76bc6d8719139add2487f7314f10bb1a9ef7f1",
+      "symbol": "BTCUSDT",
+      "bytes": 6499742,
+      "rows": 43140,
+      "firstOpenTime": "2020-11-01T00:00:00.000Z",
+      "lastCloseTime": "2020-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2020-12.csv",
+      "sha256": "89450bc26c774d5d8fdb3f8d86cd9c76a3f6ead364a89c66d37b3fe9c3714c56",
+      "symbol": "BTCUSDT",
+      "bytes": 6684479,
+      "rows": 44349,
+      "firstOpenTime": "2020-12-01T00:00:00.000Z",
+      "lastCloseTime": "2020-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-01.csv",
+      "sha256": "3858592fb2311d653b46b42cb3e949cba766ea45b9dbab6df41553613e91db6d",
+      "symbol": "BTCUSDT",
+      "bytes": 6793245,
+      "rows": 44640,
+      "firstOpenTime": "2021-01-01T00:00:00.000Z",
+      "lastCloseTime": "2021-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-02.csv",
+      "sha256": "9dd677da0c6aa74bbcfe6a0be5ed165ac349b206ab84a9534a1d8a6fdac0a923",
+      "symbol": "BTCUSDT",
+      "bytes": 6125721,
+      "rows": 40241,
+      "firstOpenTime": "2021-02-01T00:00:00.000Z",
+      "lastCloseTime": "2021-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-03.csv",
+      "sha256": "15cd5b44721f826d04b67f474bc5e45f4155be7d7193e234218a9edda827d0af",
+      "symbol": "BTCUSDT",
+      "bytes": 6762810,
+      "rows": 44550,
+      "firstOpenTime": "2021-03-01T00:00:00.000Z",
+      "lastCloseTime": "2021-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-04.csv",
+      "sha256": "f84d3e4945e67d2d86d23fbb001b0d0f6e2dc2126b7b0aa485134dfd835977df",
+      "symbol": "BTCUSDT",
+      "bytes": 6493841,
+      "rows": 42766,
+      "firstOpenTime": "2021-04-01T00:00:00.000Z",
+      "lastCloseTime": "2021-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-05.csv",
+      "sha256": "5a76e77ff0837dbdf0b87f310159ab657f213f9458cb15d62440dcbf19c4e7e6",
+      "symbol": "BTCUSDT",
+      "bytes": 6808969,
+      "rows": 44640,
+      "firstOpenTime": "2021-05-01T00:00:00.000Z",
+      "lastCloseTime": "2021-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-06.csv",
+      "sha256": "fc0aa4fa2dce7763b1957ea61da49f0371900bae37b937aac0518e7ef74f3b7b",
+      "symbol": "BTCUSDT",
+      "bytes": 6549651,
+      "rows": 43200,
+      "firstOpenTime": "2021-06-01T00:00:00.000Z",
+      "lastCloseTime": "2021-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-07.csv",
+      "sha256": "a25f7d5789c3836749e9f831db72d59aa3991f5778742e0d4842b4bdece49512",
+      "symbol": "BTCUSDT",
+      "bytes": 6710734,
+      "rows": 44640,
+      "firstOpenTime": "2021-07-01T00:00:00.000Z",
+      "lastCloseTime": "2021-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-08.csv",
+      "sha256": "4e043c2461d2b29ab057df951bd15ef5ee25d6a9a4a9e08b2730bce09fb21898",
+      "symbol": "BTCUSDT",
+      "bytes": 6691103,
+      "rows": 44370,
+      "firstOpenTime": "2021-08-01T00:00:00.000Z",
+      "lastCloseTime": "2021-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-09.csv",
+      "sha256": "961507e83652a0d7fc47b91ab6dc824bd81e9827943ae28b659ae4ac7225676f",
+      "symbol": "BTCUSDT",
+      "bytes": 6483463,
+      "rows": 43080,
+      "firstOpenTime": "2021-09-01T00:00:00.000Z",
+      "lastCloseTime": "2021-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-10.csv",
+      "sha256": "d989cb376e851d27d35f2de3787a743fbe87f6028b92c25e610bfd85021198df",
+      "symbol": "BTCUSDT",
+      "bytes": 6730902,
+      "rows": 44640,
+      "firstOpenTime": "2021-10-01T00:00:00.000Z",
+      "lastCloseTime": "2021-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-11.csv",
+      "sha256": "e481dd8e2ed98546206afb9327da3f79ea82bca6918880da88a7f15bf9ae5427",
+      "symbol": "BTCUSDT",
+      "bytes": 6502797,
+      "rows": 43200,
+      "firstOpenTime": "2021-11-01T00:00:00.000Z",
+      "lastCloseTime": "2021-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2021-12.csv",
+      "sha256": "8575a1d362d4c15cf277244a8680b4bfd48907c45cb18b5d1836dd5fdbd87bf6",
+      "symbol": "BTCUSDT",
+      "bytes": 6695349,
+      "rows": 44640,
+      "firstOpenTime": "2021-12-01T00:00:00.000Z",
+      "lastCloseTime": "2021-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-01.csv",
+      "sha256": "af2944215faffad7df1e0fe29cd54131cfc97d11ca7651a2fb4300cbe70db75e",
+      "symbol": "BTCUSDT",
+      "bytes": 6683351,
+      "rows": 44640,
+      "firstOpenTime": "2022-01-01T00:00:00.000Z",
+      "lastCloseTime": "2022-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-02.csv",
+      "sha256": "eddc214347dff86dce718b2b665134c051868b871a8a3d7708eaed511458f8ab",
+      "symbol": "BTCUSDT",
+      "bytes": 6039872,
+      "rows": 40320,
+      "firstOpenTime": "2022-02-01T00:00:00.000Z",
+      "lastCloseTime": "2022-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-03.csv",
+      "sha256": "c9c7a4c176443c0b644294bc393bb2a17e2bba567ffd73939e07aa394eac7455",
+      "symbol": "BTCUSDT",
+      "bytes": 6699419,
+      "rows": 44640,
+      "firstOpenTime": "2022-03-01T00:00:00.000Z",
+      "lastCloseTime": "2022-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-04.csv",
+      "sha256": "7583d2b18ac90cddce8047e577b6e2f7363fffa35d9e779e9a91a737688f22a3",
+      "symbol": "BTCUSDT",
+      "bytes": 6465893,
+      "rows": 43200,
+      "firstOpenTime": "2022-04-01T00:00:00.000Z",
+      "lastCloseTime": "2022-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-05.csv",
+      "sha256": "70f08f4bce3f8c54bb83de450affc16b03e773146f0509a36c07cd3223747d9e",
+      "symbol": "BTCUSDT",
+      "bytes": 6719000,
+      "rows": 44640,
+      "firstOpenTime": "2022-05-01T00:00:00.000Z",
+      "lastCloseTime": "2022-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-06.csv",
+      "sha256": "c7fc93851aa95f0297e2bb2910cdbd3253b6ab154190054c510a1318f5eb04e7",
+      "symbol": "BTCUSDT",
+      "bytes": 6511883,
+      "rows": 43200,
+      "firstOpenTime": "2022-06-01T00:00:00.000Z",
+      "lastCloseTime": "2022-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-07.csv",
+      "sha256": "0de63f8c025ea362b753d577981d4164fac16a3b86e66bf7d61885dafd106aa0",
+      "symbol": "BTCUSDT",
+      "bytes": 6801235,
+      "rows": 44640,
+      "firstOpenTime": "2022-07-01T00:00:00.000Z",
+      "lastCloseTime": "2022-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-08.csv",
+      "sha256": "02d157f1cd054772b0d5445c20a36a8844cd77878e261363abb76dd109a9b19f",
+      "symbol": "BTCUSDT",
+      "bytes": 6835423,
+      "rows": 44640,
+      "firstOpenTime": "2022-08-01T00:00:00.000Z",
+      "lastCloseTime": "2022-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-09.csv",
+      "sha256": "ad6d900d7cb478b5c1e0665d0c56454c77cf378153ef79bd31824b185d6fd27b",
+      "symbol": "BTCUSDT",
+      "bytes": 6661132,
+      "rows": 43200,
+      "firstOpenTime": "2022-09-01T00:00:00.000Z",
+      "lastCloseTime": "2022-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-10.csv",
+      "sha256": "cb5d93440d4f7a6341411863e61150428a981b9bbae0a910f6953bc7a4f2e31e",
+      "symbol": "BTCUSDT",
+      "bytes": 6847333,
+      "rows": 44640,
+      "firstOpenTime": "2022-10-01T00:00:00.000Z",
+      "lastCloseTime": "2022-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-11.csv",
+      "sha256": "73d837188052b2f39e2e71d2c2928b7d7771a27bd766aa7d6de2393f1742545c",
+      "symbol": "BTCUSDT",
+      "bytes": 6642060,
+      "rows": 43200,
+      "firstOpenTime": "2022-11-01T00:00:00.000Z",
+      "lastCloseTime": "2022-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "BTCUSDT-1m-2022-12.csv",
+      "sha256": "32f9928b0a76ddf8bb697f5d681832b4dbd771e95462d89a9201640a3ec78bb6",
+      "symbol": "BTCUSDT",
+      "bytes": 6820316,
+      "rows": 44640,
+      "firstOpenTime": "2022-12-01T00:00:00.000Z",
+      "lastCloseTime": "2022-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-01.csv",
+      "sha256": "ef63ecd88e6966541e197cfbebfc966d0c0faa6e9861b249f206fb7b905bbaee",
+      "symbol": "ETHUSDT",
+      "bytes": 6230429,
+      "rows": 44640,
+      "firstOpenTime": "2020-01-01T00:00:00.000Z",
+      "lastCloseTime": "2020-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-02.csv",
+      "sha256": "c3af610e3583e7eaed311c62d059b3f093365359b707a6673f2200cef4dac3d7",
+      "symbol": "ETHUSDT",
+      "bytes": 5854686,
+      "rows": 41346,
+      "firstOpenTime": "2020-02-01T00:00:00.000Z",
+      "lastCloseTime": "2020-02-29T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-03.csv",
+      "sha256": "6f577d23796d095b5d8832c4127f9fa7574c90ea01e1b7f2cb68309914de11a3",
+      "symbol": "ETHUSDT",
+      "bytes": 6331571,
+      "rows": 44512,
+      "firstOpenTime": "2020-03-01T00:00:00.000Z",
+      "lastCloseTime": "2020-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-04.csv",
+      "sha256": "a1606703b65b36477c32fd09a9c927ef42d52034129bdd7e857fa05f930f5b17",
+      "symbol": "ETHUSDT",
+      "bytes": 6104250,
+      "rows": 43050,
+      "firstOpenTime": "2020-04-01T00:00:00.000Z",
+      "lastCloseTime": "2020-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-05.csv",
+      "sha256": "d81afb8fc0fe61da3a3ceaaa4b94055e987d12b00bc4e2bcfdafb34cc97989d4",
+      "symbol": "ETHUSDT",
+      "bytes": 6314580,
+      "rows": 44640,
+      "firstOpenTime": "2020-05-01T00:00:00.000Z",
+      "lastCloseTime": "2020-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-06.csv",
+      "sha256": "2c06a95a0d829ba4956be6115f7ac330532d89817e3ac922d535100e8f07f33e",
+      "symbol": "ETHUSDT",
+      "bytes": 6045956,
+      "rows": 42990,
+      "firstOpenTime": "2020-06-01T00:00:00.000Z",
+      "lastCloseTime": "2020-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-07.csv",
+      "sha256": "84728dce364080aa1e35a2db325cc677b81e2e7c57ac12ce0dac035f8d6a1e61",
+      "symbol": "ETHUSDT",
+      "bytes": 6307327,
+      "rows": 44640,
+      "firstOpenTime": "2020-07-01T00:00:00.000Z",
+      "lastCloseTime": "2020-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-08.csv",
+      "sha256": "a29147880936469d8d28af6e142ee62ebd3b61e24c3dc1352f9f3eb8b75adb19",
+      "symbol": "ETHUSDT",
+      "bytes": 6384156,
+      "rows": 44640,
+      "firstOpenTime": "2020-08-01T00:00:00.000Z",
+      "lastCloseTime": "2020-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-09.csv",
+      "sha256": "1bcf20248f52e33efad78b661c4ac0448a6ca1e6c990c7c5e555d6790a0df808",
+      "symbol": "ETHUSDT",
+      "bytes": 6185314,
+      "rows": 43200,
+      "firstOpenTime": "2020-09-01T00:00:00.000Z",
+      "lastCloseTime": "2020-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-10.csv",
+      "sha256": "8d9a1ff7172b4264fccaa82478cc63769c06f66b9e5ca84236e227c2ee0363b4",
+      "symbol": "ETHUSDT",
+      "bytes": 6325217,
+      "rows": 44640,
+      "firstOpenTime": "2020-10-01T00:00:00.000Z",
+      "lastCloseTime": "2020-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-11.csv",
+      "sha256": "85cac8b58d1e316e177643410873f671a052e84f23a7decc49e7c5efb0234b9e",
+      "symbol": "ETHUSDT",
+      "bytes": 6198557,
+      "rows": 43140,
+      "firstOpenTime": "2020-11-01T00:00:00.000Z",
+      "lastCloseTime": "2020-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2020-12.csv",
+      "sha256": "4ac601532d97ce5169e571ec3ef8fac7274d408a3270308bad367a8d72b7a828",
+      "symbol": "ETHUSDT",
+      "bytes": 6368458,
+      "rows": 44348,
+      "firstOpenTime": "2020-12-01T00:00:00.000Z",
+      "lastCloseTime": "2020-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-01.csv",
+      "sha256": "fe3036f9512db5593999f85b2b21897846ea176385f07f01809ba84da85c4a48",
+      "symbol": "ETHUSDT",
+      "bytes": 6661841,
+      "rows": 44640,
+      "firstOpenTime": "2021-01-01T00:00:00.000Z",
+      "lastCloseTime": "2021-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-02.csv",
+      "sha256": "1c8d2b4cecad044e6cac927cac47502e3f3fcdf115eff2eadc4b0577aa2c3838",
+      "symbol": "ETHUSDT",
+      "bytes": 5999687,
+      "rows": 40241,
+      "firstOpenTime": "2021-02-01T00:00:00.000Z",
+      "lastCloseTime": "2021-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-03.csv",
+      "sha256": "f257fcd6ecb8017696c6e2e30f87c16c3e00ca1b3b0367e8d436002f2fac15cd",
+      "symbol": "ETHUSDT",
+      "bytes": 6611202,
+      "rows": 44550,
+      "firstOpenTime": "2021-03-01T00:00:00.000Z",
+      "lastCloseTime": "2021-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-04.csv",
+      "sha256": "59fa92ea7233829afd9ceaa8e1f8270e2ec27899ff50f59cf26adb6453f3d863",
+      "symbol": "ETHUSDT",
+      "bytes": 6374248,
+      "rows": 42766,
+      "firstOpenTime": "2021-04-01T00:00:00.000Z",
+      "lastCloseTime": "2021-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-05.csv",
+      "sha256": "d0296c8e42a368eeae2742a7d7e91d913065d90d4d6e246efcadfc06a3b89052",
+      "symbol": "ETHUSDT",
+      "bytes": 6724906,
+      "rows": 44640,
+      "firstOpenTime": "2021-05-01T00:00:00.000Z",
+      "lastCloseTime": "2021-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-06.csv",
+      "sha256": "0f5f0a2e4ceebfc84a7a407e417576be48b6a1b5ef77158b948f0a6b04eddf90",
+      "symbol": "ETHUSDT",
+      "bytes": 6432680,
+      "rows": 43200,
+      "firstOpenTime": "2021-06-01T00:00:00.000Z",
+      "lastCloseTime": "2021-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-07.csv",
+      "sha256": "c99eb771e5eaa4215622ad1b05ee4124a2b4642613c69ff1bdcfdf8cdae0bdcf",
+      "symbol": "ETHUSDT",
+      "bytes": 6614733,
+      "rows": 44640,
+      "firstOpenTime": "2021-07-01T00:00:00.000Z",
+      "lastCloseTime": "2021-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-08.csv",
+      "sha256": "ce3793401948b72c12445e287b4007b5fd1d6e9e211f23ef48c963148100e618",
+      "symbol": "ETHUSDT",
+      "bytes": 6595571,
+      "rows": 44370,
+      "firstOpenTime": "2021-08-01T00:00:00.000Z",
+      "lastCloseTime": "2021-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-09.csv",
+      "sha256": "c1d86bfa8f982d974131c1703855ee7b6d80e78a986f588fc3a1efae1b0fe436",
+      "symbol": "ETHUSDT",
+      "bytes": 6386876,
+      "rows": 43080,
+      "firstOpenTime": "2021-09-01T00:00:00.000Z",
+      "lastCloseTime": "2021-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-10.csv",
+      "sha256": "c6c2052ebf021b445affd1adfa1efc4eb5f254feacf0f470cee6011c8187bcbc",
+      "symbol": "ETHUSDT",
+      "bytes": 6609877,
+      "rows": 44640,
+      "firstOpenTime": "2021-10-01T00:00:00.000Z",
+      "lastCloseTime": "2021-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-11.csv",
+      "sha256": "e676c2a33d5e781c07667e32adef0121e428f578e62e485ccf814b0d7168bf0e",
+      "symbol": "ETHUSDT",
+      "bytes": 6392429,
+      "rows": 43200,
+      "firstOpenTime": "2021-11-01T00:00:00.000Z",
+      "lastCloseTime": "2021-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2021-12.csv",
+      "sha256": "ec104a0da89ecbec529b038affd354b161f278ef5f541555d6499f57b04b86e2",
+      "symbol": "ETHUSDT",
+      "bytes": 6593982,
+      "rows": 44640,
+      "firstOpenTime": "2021-12-01T00:00:00.000Z",
+      "lastCloseTime": "2021-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-01.csv",
+      "sha256": "b00639122d0d192c86c0c3dc174cbe2d936dc5a28c73805a4df07b9965f85bbc",
+      "symbol": "ETHUSDT",
+      "bytes": 6581814,
+      "rows": 44640,
+      "firstOpenTime": "2022-01-01T00:00:00.000Z",
+      "lastCloseTime": "2022-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-02.csv",
+      "sha256": "a6e4332d337ecda300b66de0408d9683859e6e8448e32106846a3abff5716682",
+      "symbol": "ETHUSDT",
+      "bytes": 5953575,
+      "rows": 40320,
+      "firstOpenTime": "2022-02-01T00:00:00.000Z",
+      "lastCloseTime": "2022-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-03.csv",
+      "sha256": "1c2da2f71a0206b640619f87e2627df448efba56db72498b00d052067017f7bc",
+      "symbol": "ETHUSDT",
+      "bytes": 6584615,
+      "rows": 44640,
+      "firstOpenTime": "2022-03-01T00:00:00.000Z",
+      "lastCloseTime": "2022-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-04.csv",
+      "sha256": "48a2787a7211c5bc10a8750e0fe45b5aea9118e9ebb89a8ca927a704a0e98638",
+      "symbol": "ETHUSDT",
+      "bytes": 6363977,
+      "rows": 43200,
+      "firstOpenTime": "2022-04-01T00:00:00.000Z",
+      "lastCloseTime": "2022-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-05.csv",
+      "sha256": "32d66e9064f2d5fae3de6e500e1d2d22672b606d4e12586598de6854ca352a72",
+      "symbol": "ETHUSDT",
+      "bytes": 6616862,
+      "rows": 44640,
+      "firstOpenTime": "2022-05-01T00:00:00.000Z",
+      "lastCloseTime": "2022-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-06.csv",
+      "sha256": "b922c3a9fa6c7d95ef4409347d2a4e86e9ecfc15505787c5ad219feb024d4ab7",
+      "symbol": "ETHUSDT",
+      "bytes": 6422309,
+      "rows": 43200,
+      "firstOpenTime": "2022-06-01T00:00:00.000Z",
+      "lastCloseTime": "2022-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-07.csv",
+      "sha256": "d1c3c1401895d73c1e439594fb7bf9a2089263b3116ae4df4a31bd22833f6d5e",
+      "symbol": "ETHUSDT",
+      "bytes": 6637351,
+      "rows": 44640,
+      "firstOpenTime": "2022-07-01T00:00:00.000Z",
+      "lastCloseTime": "2022-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-08.csv",
+      "sha256": "f42cd9505962a9662a5d19b48804a0278685efdf6984c936c121aaec15ce06ca",
+      "symbol": "ETHUSDT",
+      "bytes": 6620720,
+      "rows": 44640,
+      "firstOpenTime": "2022-08-01T00:00:00.000Z",
+      "lastCloseTime": "2022-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-09.csv",
+      "sha256": "bee14be52770f10f4d968d9b3aebe16744f64bda0f60124c5fde5a97e5bfbfee",
+      "symbol": "ETHUSDT",
+      "bytes": 6389912,
+      "rows": 43200,
+      "firstOpenTime": "2022-09-01T00:00:00.000Z",
+      "lastCloseTime": "2022-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-10.csv",
+      "sha256": "6883b54c47a39160c68cd8dac08bc1287cd44630397392916a0058e40843a655",
+      "symbol": "ETHUSDT",
+      "bytes": 6555882,
+      "rows": 44640,
+      "firstOpenTime": "2022-10-01T00:00:00.000Z",
+      "lastCloseTime": "2022-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-11.csv",
+      "sha256": "280d04a54a8a156dd5a340c56cf6d7d6fc650683dfd5da16350df40cc13c00f0",
+      "symbol": "ETHUSDT",
+      "bytes": 6373921,
+      "rows": 43200,
+      "firstOpenTime": "2022-11-01T00:00:00.000Z",
+      "lastCloseTime": "2022-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "ETHUSDT-1m-2022-12.csv",
+      "sha256": "c517a8a1da059c9f1bc957b8d9579640e1037a6893d3139595943850705dde34",
+      "symbol": "ETHUSDT",
+      "bytes": 6505740,
+      "rows": 44640,
+      "firstOpenTime": "2022-12-01T00:00:00.000Z",
+      "lastCloseTime": "2022-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2020-08.csv",
+      "sha256": "3a4908e37bbda45ebb326d44b837728651f16d52ab68fd220caf102e0878c492",
+      "symbol": "SOLUSDT",
+      "bytes": 3805625,
+      "rows": 29880,
+      "firstOpenTime": "2020-08-11T06:00:00.000Z",
+      "lastCloseTime": "2020-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2020-09.csv",
+      "sha256": "a8ee4b99f6e25fe7643b176c7c97a538cd29a156d084ac669a191c6a98824e3c",
+      "symbol": "SOLUSDT",
+      "bytes": 5556558,
+      "rows": 43200,
+      "firstOpenTime": "2020-09-01T00:00:00.000Z",
+      "lastCloseTime": "2020-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2020-10.csv",
+      "sha256": "1c40893d19d302a2c807852765ddf23a5eae2ae9171130880435362e5db80ced",
+      "symbol": "SOLUSDT",
+      "bytes": 5636579,
+      "rows": 44640,
+      "firstOpenTime": "2020-10-01T00:00:00.000Z",
+      "lastCloseTime": "2020-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2020-11.csv",
+      "sha256": "07199530a87cda3b2f1e7d30d2cc80788737c413471c2635993370f79aae8701",
+      "symbol": "SOLUSDT",
+      "bytes": 5509865,
+      "rows": 43140,
+      "firstOpenTime": "2020-11-01T00:00:00.000Z",
+      "lastCloseTime": "2020-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2020-12.csv",
+      "sha256": "5a2eb7eee8c94ebd33c9f286cc82075cb453e5d386c9099ea2f94e5d492091bd",
+      "symbol": "SOLUSDT",
+      "bytes": 5660541,
+      "rows": 44348,
+      "firstOpenTime": "2020-12-01T00:00:00.000Z",
+      "lastCloseTime": "2020-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-01.csv",
+      "sha256": "40a2044ffe7ae8477a0cd43017e2839c4a5b169af7e0c35934f350b22972d1f0",
+      "symbol": "SOLUSDT",
+      "bytes": 5900097,
+      "rows": 44640,
+      "firstOpenTime": "2021-01-01T00:00:00.000Z",
+      "lastCloseTime": "2021-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-02.csv",
+      "sha256": "1f188a541ef02a4f45af291c57b16a4533b2f1a431142014c6bbaae1c4853a9e",
+      "symbol": "SOLUSDT",
+      "bytes": 5416994,
+      "rows": 40241,
+      "firstOpenTime": "2021-02-01T00:00:00.000Z",
+      "lastCloseTime": "2021-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-03.csv",
+      "sha256": "e8191041a79f932b8ebf9b6f6a470fbe96e65cf170e2f6dd2f7d3c254bd857c7",
+      "symbol": "SOLUSDT",
+      "bytes": 6078164,
+      "rows": 44550,
+      "firstOpenTime": "2021-03-01T00:00:00.000Z",
+      "lastCloseTime": "2021-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-04.csv",
+      "sha256": "268d936a0bc3b07782eafe3eaa302bfcbe22672725a49afdf4cc4bb82874a9c4",
+      "symbol": "SOLUSDT",
+      "bytes": 5952029,
+      "rows": 42766,
+      "firstOpenTime": "2021-04-01T00:00:00.000Z",
+      "lastCloseTime": "2021-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-05.csv",
+      "sha256": "f1ccc111de8a9da69e26c63a31cdaa1d9c005a6273968f7f90756903d825e328",
+      "symbol": "SOLUSDT",
+      "bytes": 6259811,
+      "rows": 44640,
+      "firstOpenTime": "2021-05-01T00:00:00.000Z",
+      "lastCloseTime": "2021-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-06.csv",
+      "sha256": "65fc4100593c86c33ac7d75f18cd894c4d8f6c672fb161d6e7d9f9bcdc000097",
+      "symbol": "SOLUSDT",
+      "bytes": 6042462,
+      "rows": 43200,
+      "firstOpenTime": "2021-06-01T00:00:00.000Z",
+      "lastCloseTime": "2021-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-07.csv",
+      "sha256": "befac736b0dbff1245fa1611e30a4f405c766e69fa5468d64f84d64d659d74bc",
+      "symbol": "SOLUSDT",
+      "bytes": 6161102,
+      "rows": 44640,
+      "firstOpenTime": "2021-07-01T00:00:00.000Z",
+      "lastCloseTime": "2021-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-08.csv",
+      "sha256": "4b7a22414495cdf39748d822393e9e89df9b889d39b53ef8d81ca0c27e6ca1a3",
+      "symbol": "SOLUSDT",
+      "bytes": 6226106,
+      "rows": 44370,
+      "firstOpenTime": "2021-08-01T00:00:00.000Z",
+      "lastCloseTime": "2021-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-09.csv",
+      "sha256": "17ac9aa04f9aa1a50f5c5e45c6862e7e9afc25635cef7a1536acad93724f3a59",
+      "symbol": "SOLUSDT",
+      "bytes": 6300080,
+      "rows": 43080,
+      "firstOpenTime": "2021-09-01T00:00:00.000Z",
+      "lastCloseTime": "2021-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-10.csv",
+      "sha256": "feefa98b939902fc61e17cb56292af82f0e8c2355c62913b5e1e60bc12783ca2",
+      "symbol": "SOLUSDT",
+      "bytes": 6463990,
+      "rows": 44640,
+      "firstOpenTime": "2021-10-01T00:00:00.000Z",
+      "lastCloseTime": "2021-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-11.csv",
+      "sha256": "91c5d79de8fea229df623f220abd857e1b6496da4dda5280cf17aad568e9e303",
+      "symbol": "SOLUSDT",
+      "bytes": 6231726,
+      "rows": 43200,
+      "firstOpenTime": "2021-11-01T00:00:00.000Z",
+      "lastCloseTime": "2021-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2021-12.csv",
+      "sha256": "c920ec79a0a81f82fabdbb7d25bb7467f1318271e2c1a3d1180ce73a1e5573be",
+      "symbol": "SOLUSDT",
+      "bytes": 6409784,
+      "rows": 44640,
+      "firstOpenTime": "2021-12-01T00:00:00.000Z",
+      "lastCloseTime": "2021-12-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-01.csv",
+      "sha256": "7608e9ff8d9034650b4c15b9c319afca905fc1e529c8ef335bf9b252f6be995c",
+      "symbol": "SOLUSDT",
+      "bytes": 6334455,
+      "rows": 44640,
+      "firstOpenTime": "2022-01-01T00:00:00.000Z",
+      "lastCloseTime": "2022-01-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-02.csv",
+      "sha256": "8334baa0f310d5a90cccacd94ac44ddbba58ff6e56c2ab1140a66c6a16403622",
+      "symbol": "SOLUSDT",
+      "bytes": 5696205,
+      "rows": 40320,
+      "firstOpenTime": "2022-02-01T00:00:00.000Z",
+      "lastCloseTime": "2022-02-28T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-03.csv",
+      "sha256": "74c2d394d37f6af7466a724c7c5ce3f6c81088646f83cfef009d0106cf731162",
+      "symbol": "SOLUSDT",
+      "bytes": 6263132,
+      "rows": 44640,
+      "firstOpenTime": "2022-03-01T00:00:00.000Z",
+      "lastCloseTime": "2022-03-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-04.csv",
+      "sha256": "c8a4b17b048843650b7ab67d3835a2937de6f4f7b575bd7de60006f6963c0d58",
+      "symbol": "SOLUSDT",
+      "bytes": 6154120,
+      "rows": 43200,
+      "firstOpenTime": "2022-04-01T00:00:00.000Z",
+      "lastCloseTime": "2022-04-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-05.csv",
+      "sha256": "ce9fbd7aa4c250f0a0d69c407d086a6e7f86f0c94f0654e079f3338d7747dcc0",
+      "symbol": "SOLUSDT",
+      "bytes": 6246773,
+      "rows": 44640,
+      "firstOpenTime": "2022-05-01T00:00:00.000Z",
+      "lastCloseTime": "2022-05-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-06.csv",
+      "sha256": "390361b00ca14c5b095fe262061a2ef1d01dda70ef5bc7fb13fb3d4b16386fb4",
+      "symbol": "SOLUSDT",
+      "bytes": 6051024,
+      "rows": 43200,
+      "firstOpenTime": "2022-06-01T00:00:00.000Z",
+      "lastCloseTime": "2022-06-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-07.csv",
+      "sha256": "522a7cca88375f7a3ef9a96ad2961c78f8bc061c7e4a95c996df77fb624d5847",
+      "symbol": "SOLUSDT",
+      "bytes": 6212824,
+      "rows": 44640,
+      "firstOpenTime": "2022-07-01T00:00:00.000Z",
+      "lastCloseTime": "2022-07-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-08.csv",
+      "sha256": "9ab5e2751d8fe4c3e3812577a562b54f2b31b44532ab1484de0f1b5d4f810ba9",
+      "symbol": "SOLUSDT",
+      "bytes": 6193328,
+      "rows": 44640,
+      "firstOpenTime": "2022-08-01T00:00:00.000Z",
+      "lastCloseTime": "2022-08-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-09.csv",
+      "sha256": "b36935fe734b947cd7ada02f7e0f3269a7b0163e0811d99a3a66022bb9bcb21c",
+      "symbol": "SOLUSDT",
+      "bytes": 5951575,
+      "rows": 43200,
+      "firstOpenTime": "2022-09-01T00:00:00.000Z",
+      "lastCloseTime": "2022-09-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-10.csv",
+      "sha256": "f611c239cac2828e8e0df37370e145f51889a075ab5d8aca1cbde05d7fc2c215",
+      "symbol": "SOLUSDT",
+      "bytes": 6099685,
+      "rows": 44640,
+      "firstOpenTime": "2022-10-01T00:00:00.000Z",
+      "lastCloseTime": "2022-10-31T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-11.csv",
+      "sha256": "57425720e60a3ba6d092e1753ee8e8706bf43d8b8b460cc6610a417fdb78f1a7",
+      "symbol": "SOLUSDT",
+      "bytes": 6000498,
+      "rows": 43200,
+      "firstOpenTime": "2022-11-01T00:00:00.000Z",
+      "lastCloseTime": "2022-11-30T23:59:59.999Z"
+    },
+    {
+      "fileName": "SOLUSDT-1m-2022-12.csv",
+      "sha256": "3b3cad763dd10e7e0b84ca846716ab9b6c78dd1e97b0b1c3e8f6165f0c874b8e",
+      "symbol": "SOLUSDT",
+      "bytes": 6041799,
+      "rows": 44640,
+      "firstOpenTime": "2022-12-01T00:00:00.000Z",
+      "lastCloseTime": "2022-12-31T23:59:59.999Z"
+    }
+  ]
+}

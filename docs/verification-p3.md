@@ -1,0 +1,126 @@
+# P3 verification
+
+Status: in progress. Each section records the commands that were actually run and
+the observed output. Nothing is marked passing unless the command was executed at
+the commit named here.
+
+## P3.0 — Agent tables, schemas, API contract, Agent page and Testcontainers
+
+### Schema and storage
+
+- `infra/db/migrations/0005_agent_layer.sql` adds `agent_plans`, `agent_traces`,
+  `handoffs`, `llm_usage`, `daily_llm_cost` and `investigation_requests`.
+- `packages/schemas/src/agent.ts` adds the plan, handoff, detailed trace, tool
+  invocation, progress, request and usage schemas. `agentIdSchema` moves there
+  and gains `verifier`.
+- `GET /api/investigations/:id` now returns `report`, `plan`, `plans`, `traces`,
+  `handoffs` and `proposal`; the Agent page renders stored plan, handoffs, tool
+  calls and threshold proposal with explicit empty states.
+
+### Verification
+
+```
+npm run db:migrate
+{"level":30,"applied":["0005_agent_layer"],"msg":"migrations complete"}
+
+npm run typecheck            # tsc --noEmit and web typecheck: pass
+npm run lint                 # eslint .: pass
+npm run format:check         # All matched files use Prettier code style
+npx vitest run packages/schemas/test apps/api/test
+Test Files  6 passed (6)
+     Tests  62 passed (62)
+npm run test:coverage
+Test Files  17 passed (17)
+     Tests  148 passed (148)
+All files: 94.49% statements, 89.30% branches, 96.03% lines
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  2 passed (2)   # Timescale migrations + real Kafka round trip
+npm run build:web            # vite build: pass
+npm run infra:config         # compose config ok
+```
+
+At that point the migration check covered `0005_agent_layer`; the integration
+suite was extended with `archive_files` in P3.1 and is rerun in the final P3
+verification.
+
+## P3.1 — Binance Vision archive 2020–2022 with a pinned manifest
+
+### What changed
+
+- `apps/sink/src/import-candles.ts` gains `--layout=monthly`, `--resume` and
+  `--manifest-out`. Each file is hashed before parsing, inserted in one
+  transaction, and recorded in `archive_files` (migration `0006`).
+- `apps/sink/src/archive-candles.ts` lists monthly files intersecting a
+  half-open date range. Binance zero-volume placeholders with corrupt close
+  times are skipped and counted; invalid rows that contain trades still fail.
+- `infra/archive/binance-1m-2020-2022.manifest.json` pins 101 source files by
+  SHA-256, byte size, row count and full-file range.
+
+### Import command
+
+```
+npx tsx apps/sink/src/import-candles.ts \
+  "--dir=C:\Users\Owner\Downloads\raw_data\raw_data" \
+  --from=2020-01-01 --to=2023-01-01 --layout=monthly \
+  "--symbols=BTCUSDT,ETHUSDT,SOLUSDT" \
+  "--manifest-out=infra/archive/binance-1m-2020-2022.manifest.json" --resume
+```
+
+Observed tail:
+
+```
+SOLUSDT: 1255415 candles from 29 file(s)
+wrote manifest for 101 file(s) to infra/archive/binance-1m-2020-2022.manifest.json
+imported 3925964 candles
+```
+
+### Stored data
+
+```
+symbol  | rows    | first                    | last
+BTCUSDT | 1575994 | 2020-01-01 00:00:59.999Z | 2022-12-31 23:59:59.999Z
+ETHUSDT | 1575993 | 2020-01-01 00:00:59.999Z | 2022-12-31 23:59:59.999Z
+SOLUSDT | 1255415 | 2020-08-11 06:00:59.999Z | 2022-12-31 23:59:59.999Z
+manifest: 101 files (36 BTC, 36 ETH, 29 SOL), 4407402 rows
+```
+
+The curated 8.2 windows are fully covered where the asset was listed:
+
+- 2020-03-10 → 2020-03-15: BTC/ETH 8640 minutes each; SOL not yet listed.
+- 2021-05-17 → 2021-05-22: all three symbols 8640 minutes each.
+- 2022-05-07 → 2022-05-14: all three symbols 11520 minutes each.
+- 2022-11-06 → 2022-11-14: all three symbols 12960 minutes each.
+- Negative control 2022-12-19 → 2022-12-23: all three symbols 7200 minutes each.
+
+Each window therefore includes the 30 days before it inside the imported range.
+
+### Gaps stay gaps
+
+`BTCUSDT-1m-2020-12.csv` contains a zero-volume placeholder with a corrupt
+close time. It is skipped (`row_count=44349`), and the surrounding outage stays
+empty:
+
+```
+SELECT count(*) FROM candles
+WHERE symbol='BTCUSDT' AND source='archive'
+  AND ts >= '2020-12-21 15:30:00+00' AND ts < '2020-12-21 18:00:00+00';
+ rows_in_gap
+-------------
+           0
+```
+
+A sampled hash was recomputed from the source file and matched the manifest:
+`sample sha matches: True`.
+
+### Final P3.1 quality gate
+
+```
+npm run lint          # pass
+npm run format:check  # pass
+npm run typecheck     # pass
+npm run test:coverage
+Test Files  18 passed (18)
+     Tests  155 passed (155)
+All files: 94.49% statements, 89.30% branches, 96.03% lines
+```

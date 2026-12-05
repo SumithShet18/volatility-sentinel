@@ -88,6 +88,15 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** Satisfies the P2 acceptance criterion that the UI make no unbacked claims.
 - **Impact:** `apps/web` data layer, Pipeline page and Methodology page.
 
+### A11 — Archive replay reads Postgres, with a pinned file manifest
+
+- **Date:** 2026-12-06
+- **Status:** Locked for P3
+- **Question:** Section 8 asks for Parquet under `data/` and a pinned manifest, while the existing replay path reads `candles` from TimescaleDB.
+- **Assumption:** The CSV importer keeps TimescaleDB as the canonical replay store for P3, importing monthly Binance Vision files for 2020-01-01 through 2022-12-31 (SOL starts at its 2020-08 listing). Each imported file's SHA-256, byte size, row count and full-file range are pinned in `archive_files` and committed at `infra/archive/binance-1m-2020-2022.manifest.json`. Parquet export/loading is deferred to P4, where the evaluation runner can derive it from the same pinned files; no synthetic rows or forward-filling are introduced.
+- **Rationale:** One store already serves live replay and historical pages, and hash pinning proves provenance without committing hundreds of megabytes. Gaps remain gaps because only CSV rows are inserted.
+- **Impact:** Migration `0006_archive_manifest.sql`; `apps/sink/src/import-candles.ts`; `infra/archive/`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |
