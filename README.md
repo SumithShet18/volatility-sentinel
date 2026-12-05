@@ -6,18 +6,18 @@ Real-time cryptocurrency volatility detection on Apache Kafka, with an evidence-
 
 ## Status
 
-**Phase P0 — Foundation** and **Phase P1 — Streaming core** are implemented. API, dashboard, agents and evaluation are planned in phases P2–P5.
+**Phase P0 — Foundation**, **Phase P1 — Streaming core** and **Phase P2 — API and dashboard** are implemented. Agents and evaluation are planned in phases P3–P5.
 
 | Phase | Scope | Status |
 |---|---|---|
 | P0 | Monorepo, typed config, shared schemas, Kafka + TimescaleDB, CI | ✅ |
 | P1 | Producer, pure detector, processor, sink | ✅ |
-| P2 | REST + SSE API, React dashboard on real data | ⏳ |
+| P2 | REST + SSE API, React dashboard on real data | ✅ |
 | P3 | LangGraph investigation service, tools, guardrails | ⏳ |
 | P4 | Detector and agent evaluation, committed results | ⏳ |
 | P5 | Hardening, observability, release | ⏳ |
 
-P1 verification evidence is recorded in [`docs/verification-p1.md`](docs/verification-p1.md).
+P1 verification evidence is recorded in [`docs/verification-p1.md`](docs/verification-p1.md); P2 evidence is in [`docs/verification-p2.md`](docs/verification-p2.md).
 
 ## Why
 
@@ -82,6 +82,40 @@ npm run start:producer   # http://localhost:3002/healthz
 ```
 
 Each service exposes Prometheus metrics at `/metrics`. Kafka is exposed on `localhost:9092`; TimescaleDB on `localhost:5432` with database `volsentry`.
+
+### API and dashboard
+
+Build the dashboard once, then start the API. The API serves `apps/web/dist`, the OpenAPI document and the SSE stream:
+
+```bash
+npm run build:web
+npm run dev:api          # http://localhost:3001
+```
+
+For dashboard development with hot reload, run `npm run dev:web` in another terminal; Vite proxies `/api`, `/healthz` and `/openapi.json` to port 3001.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /healthz`, `GET /readyz`, `GET /metrics` | Liveness, readiness and Prometheus metrics |
+| `GET /api/config` | Public app, symbol and detector configuration |
+| `GET /api/live` | Latest detector row and open alerts per symbol |
+| `GET /api/volatility` | Persisted volatility rows with optional bucket and filters |
+| `GET /api/candles` | Stored 1-minute candles (`live`, `replay` or `archive`) |
+| `GET /api/alerts`, `GET /api/episodes` | Persisted episode events and summaries |
+| `GET /api/investigations`, `GET /api/investigations/:id` | Stored agent reports (empty until P3) |
+| `GET /api/thresholds` | Current detector thresholds and proposals |
+| `GET /api/pipeline` | Broker status, consumer lag, service health and freshness |
+| `GET /api/stream` | SSE channels: `volatility`, `alerts`, `investigations` |
+| `POST /api/admin/...` | Bearer-token routes; unimplemented P3/P4 actions return 501 |
+| `GET /openapi.json`, `GET /docs` | OpenAPI document and rendered reference |
+
+Historical pages need archived candles. Import the public Binance Vision monthly CSVs without an API key:
+
+```bash
+npx tsx apps/sink/src/import-candles.ts --dir="C:\path\to\raw_data" --from=2026-10-01 --to=2026-10-31
+```
+
+The importer normalises microsecond epochs from the archive, preserves gaps and writes with `source='archive'`. Check `GET /api/pipeline` for the resulting candle counts.
 
 ### Replay and offline equivalence
 

@@ -61,6 +61,33 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Assumption:** Replay mode consumes `*-replay` topics with a `-replay` consumer group and writes to the same tables with `source='replay'`. A replay run must target a separate database or a cleared dataset; it is not run concurrently with live ingestion.
 - **Rationale:** Keeps the specified primary keys and lets the identical sink code path be exercised without inventing a parallel schema. The source column preserves provenance for inspection.
 
+### A8 — Historical pages read persisted candles, not exchange APIs
+
+- **Date:** 2026-12-05
+- **Status:** Locked for P2
+- **Question:** The specification requires historical explorer, event study, compare, heatmap and drawdown views, but P1 only persisted detector rows and alerts. Fetching exchange history from the browser would bypass the Kafka path and could not be shown to match stored state.
+- **Assumption:** The sink persists closed 1-minute candles from `crypto-klines-1m` with `source='live'|'replay'`. A separate CSV importer loads the public Binance Vision archive with `source='archive'`. All historical pages query `GET /api/candles` for those stored rows. Display-side realized volatility is computed in the browser from stored candles and labelled as an explorer estimate, never as detector output.
+- **Rationale:** One read model serves live and archived data, keeps provenance visible, and lets the UI show honest empty states instead of synthetic series.
+- **Impact:** Migration `0004_read_models.sql`; sink candle consumer and importer; API `/api/candles`; historical pages.
+
+### A9 — Admin actions that need P3/P4 return 501
+
+- **Date:** 2026-12-05
+- **Status:** Locked for P2
+- **Question:** The API scope mentions manual investigations, threshold approval and replay control, but the agents service and evaluation runner do not exist until P3/P4.
+- **Assumption:** The bearer-token routes exist and validate input. Threshold proposal approve/reject records the decision and reviewer in `threshold_proposals`; it does not rewrite `config/default.yaml`. Manual investigation creation and replay control return HTTP 501 with a message naming the phase that will implement them.
+- **Rationale:** Returning an honest not-implemented response is preferable to simulating work or silently accepting a request the system cannot complete.
+- **Impact:** `/api/admin/*` routes and the Agents/Pipeline pages.
+
+### A10 — The original demo mode is removed, not hidden
+
+- **Date:** 2026-12-05
+- **Status:** Locked for P2
+- **Question:** The original dashboard mixed Binance/Firebase/demo data and claimed Kafka and DuckDB connectivity that the new backend does not provide.
+- **Assumption:** The rebuilt dashboard contains no demo data source. Every panel either renders API rows or an explicit empty/error state. Claims about broker state, consumer lag, storage and agent output come only from `/api/pipeline`, `/api/config` and stored reports. If a future demo mode is added, it must be visibly labelled "synthetic" and kept out of production paths.
+- **Rationale:** Satisfies the P2 acceptance criterion that the UI make no unbacked claims.
+- **Impact:** `apps/web` data layer, Pipeline page and Methodology page.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

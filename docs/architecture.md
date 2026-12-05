@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: P0 and P1 implemented. P2–P5 are specified but not yet built. This document describes the target system and marks what exists today.
+> Status: P0, P1 and P2 implemented. P3–P5 are specified but not yet built. This document describes the target system and marks what exists today.
 
 ## 1. Purpose
 
@@ -16,8 +16,8 @@ Volatility Sentinel detects unusually turbulent market conditions in BTCUSDT, ET
 | `apps/sink` | Idempotent Kafka → TimescaleDB writes | P1 |
 | `apps/agents` | Alert consumer and investigation runner | P3 |
 | `packages/agents-core` | LangGraph graph, tools, routing, guardrails, provider abstraction | P3 |
-| `apps/api` | REST, SSE, OpenAPI, admin endpoints, real health and lag | P2 |
-| `apps/web` | React dashboard | P2 |
+| `apps/api` | REST, SSE, OpenAPI, admin endpoints, real health and lag | P2 ✅ |
+| `apps/web` | React dashboard on persisted data and SSE | P2 ✅ |
 | `packages/config` | Typed YAML + environment configuration | P0 ✅ |
 | `packages/schemas` | zod contracts shared by every service | P0 ✅ |
 | `packages/messaging` | Topic plan, DLQ envelopes, backoff | P1 ✅ |
