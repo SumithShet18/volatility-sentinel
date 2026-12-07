@@ -90,9 +90,20 @@ agents:
   budgets:
     maxLlmCalls: 12
     maxTokens: 60000
+    maxOutputTokens: 2048
     nodeTimeoutMs: 30000
     totalTimeoutMs: 120000
     dailyUsd: 5
+    maxCostPerCallUsd: 0.05
+  # USD per 1M tokens. Prices are configuration, not constants: update them when
+  # the configured model or the provider's price changes.
+  pricing:
+    gemini:
+      inputPerMillionUsd: 0.3
+      outputPerMillionUsd: 2.5
+    openrouter:
+      inputPerMillionUsd: 0.3
+      outputPerMillionUsd: 2.5
   news:
     provider: tavily
     maxResults: 5

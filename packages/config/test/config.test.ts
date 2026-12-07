@@ -65,9 +65,11 @@ describe('configuration', () => {
       JUDGE_MODEL: 'judge-test',
       LLM_MAX_CALLS: '7',
       LLM_MAX_TOKENS: '1000',
+      LLM_MAX_OUTPUT_TOKENS: '512',
       LLM_NODE_TIMEOUT_MS: '1000',
       LLM_TOTAL_TIMEOUT_MS: '2000',
       LLM_DAILY_BUDGET_USD: '1.5',
+      LLM_MAX_COST_PER_CALL_USD: '0.02',
       NEWS_PROVIDER: 'none',
       NEWS_MAX_RESULTS: '3',
       NEWS_WINDOW_HOURS: '12',
@@ -115,10 +117,13 @@ describe('configuration', () => {
     expect(config.agents.budgets).toEqual({
       maxLlmCalls: 7,
       maxTokens: 1000,
+      maxOutputTokens: 512,
       nodeTimeoutMs: 1000,
       totalTimeoutMs: 2000,
       dailyUsd: 1.5,
+      maxCostPerCallUsd: 0.02,
     });
+    expect(config.agents.pricing.gemini.outputPerMillionUsd).toBe(2.5);
     expect(config.agents.news).toEqual({ provider: 'none', maxResults: 3, windowHours: 12 });
     expect(config.agents.secrets).toEqual({
       geminiApiKey: 'gemini-key',
@@ -203,6 +208,29 @@ describe('configuration', () => {
     const raw = baseRaw();
     nested(raw, 'services').processorPort = 3001;
     expect(() => parseConfig(raw, {})).toThrow(/ports/);
+  });
+
+  it('rejects a per-call reservation above the daily cap', () => {
+    const raw = baseRaw();
+    nested(nested(raw, 'agents'), 'budgets').maxCostPerCallUsd = 10;
+    expect(() => parseConfig(raw, {})).toThrow(/maxCostPerCallUsd/);
+  });
+
+  it('rejects zero pricing for a callable provider', () => {
+    const raw = baseRaw();
+    nested(nested(raw, 'agents'), 'pricing').gemini = {
+      inputPerMillionUsd: 0,
+      outputPerMillionUsd: 0,
+    };
+    expect(() => parseConfig(raw, {})).toThrow(/pricing for gemini/);
+  });
+
+  it('rejects a per-call reservation that cannot cover the output budget', () => {
+    const raw = baseRaw();
+    const budgets = nested(nested(raw, 'agents'), 'budgets');
+    budgets.maxOutputTokens = 100_000;
+    budgets.maxCostPerCallUsd = 0.05;
+    expect(() => parseConfig(raw, {})).toThrow(/output tokens/);
   });
 
   it('rejects a missing root section', () => {

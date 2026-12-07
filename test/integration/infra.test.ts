@@ -6,6 +6,7 @@ import { KafkaContainer, type StartedKafkaContainer } from '@testcontainers/kafk
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '@volsentry/config';
 import { topicPlan } from '@volsentry/messaging';
+import { PostgresUsageStore } from '../../packages/agents-core/src/index.js';
 import { ARCHIVE_FILE_UPSERT, archiveFileParams } from '../../apps/sink/src/archive-manifest.js';
 import { runMigrations } from '../../apps/sink/src/migrations.js';
 
@@ -140,6 +141,82 @@ describe('Testcontainers infrastructure', () => {
     );
     expect(manifest.rows[0]?.row_count).toBe(44640);
     expect(manifest.rows[0]?.symbol).toBe('BTCUSDT');
+  });
+
+  it('reserves, settles and caps the daily LLM ledger in Postgres', async () => {
+    const database = requireValue(pool, 'pool');
+    const day = '2026-12-07';
+    await database.query('DELETE FROM daily_llm_cost WHERE day = $1::date', [day]);
+    await database.query('DELETE FROM llm_usage WHERE investigation_id = $1', ['inv-ledger']);
+
+    const store = new PostgresUsageStore(database, () => new Date(`${day}T12:00:00.000Z`));
+
+    await expect(store.reserve(0.05, 0.1)).resolves.toBe(true);
+    await expect(store.reserve(0.06, 0.1)).resolves.toBe(false);
+
+    await store.commit(0.05, {
+      callId: 'call-ledger-1',
+      investigationId: 'inv-ledger',
+      node: 'anomaly_investigator',
+      provider: 'gemini',
+      model: 'configured-model',
+      inputTokens: 1000,
+      outputTokens: 500,
+      costUsd: 0.00155,
+      latencyMs: 250,
+      createdAt: `${day}T12:00:01.000Z`,
+    });
+
+    const ledger = await database.query<{ cost_usd: string }>(
+      'SELECT cost_usd FROM daily_llm_cost WHERE day = $1::date',
+      [day],
+    );
+    expect(Number(ledger.rows[0]?.cost_usd)).toBeCloseTo(0.00155, 8);
+
+    const usage = await database.query<{ cost_usd: string; input_tokens: number }>(
+      'SELECT cost_usd, input_tokens FROM llm_usage WHERE call_id = $1',
+      ['call-ledger-1'],
+    );
+    expect(usage.rows).toHaveLength(1);
+    expect(Number(usage.rows[0]?.cost_usd)).toBeCloseTo(0.00155, 8);
+    expect(usage.rows[0]?.input_tokens).toBe(1000);
+
+    // Settlement is idempotent for the same call id and cannot double count.
+    await store.commit(0.05, {
+      callId: 'call-ledger-1',
+      investigationId: 'inv-ledger',
+      node: 'anomaly_investigator',
+      provider: 'gemini',
+      model: 'configured-model',
+      inputTokens: 1000,
+      outputTokens: 500,
+      costUsd: 0.00155,
+      latencyMs: 250,
+      createdAt: `${day}T12:00:01.000Z`,
+    });
+    const rows = await database.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM llm_usage WHERE investigation_id = $1',
+      ['inv-ledger'],
+    );
+    expect(rows.rows[0]?.count).toBe('1');
+
+    const afterRetry = await database.query<{ cost_usd: string }>(
+      'SELECT cost_usd FROM daily_llm_cost WHERE day = $1::date',
+      [day],
+    );
+    expect(Number(afterRetry.rows[0]?.cost_usd)).toBeCloseTo(0.00155, 8);
+
+    // A second reservation is released in full, leaving only the settled cost.
+    await expect(store.reserve(0.05, 0.1)).resolves.toBe(true);
+    await store.release(0.05);
+    const released = await database.query<{ cost_usd: string }>(
+      'SELECT cost_usd FROM daily_llm_cost WHERE day = $1::date',
+      [day],
+    );
+    expect(Number(released.rows[0]?.cost_usd)).toBeCloseTo(0.00155, 8);
+
+    await database.query('DELETE FROM daily_llm_cost WHERE day = $1::date', [day]);
+    await database.query('DELETE FROM llm_usage WHERE investigation_id = $1', ['inv-ledger']);
   });
 
   it('creates and consumes through a real Kafka broker', async () => {

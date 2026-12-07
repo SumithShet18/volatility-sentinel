@@ -124,3 +124,61 @@ Test Files  18 passed (18)
      Tests  155 passed (155)
 All files: 94.49% statements, 89.30% branches, 96.03% lines
 ```
+
+## P3.2 - Provider abstraction, budgets and cost accounting
+
+### What changed
+
+- `packages/config` gains `agents.budgets.maxOutputTokens`,
+  `agents.budgets.maxCostPerCallUsd` and `agents.pricing` (USD per 1M input and
+  output tokens for each provider). Prices live in `config/default.yaml`, not in
+  code; `LLM_MAX_OUTPUT_TOKENS` and `LLM_MAX_COST_PER_CALL_USD` override the new
+  budgets. `superRefine` rejects a per-call reservation above the daily cap and
+  zero pricing for a callable provider.
+- `packages/agents-core` adds:
+  - `usage.ts` - `computeCostUsd`, `InvestigationBudget` (calls, tokens, wall
+    clock) and `PostgresUsageStore`.
+  - `provider.ts` - `createProviderAdapters` (Gemini primary, OpenRouter
+    fallback, only when a key is configured) and `AgentRunner`, which tries the
+    primary once, falls back once, applies the node timeout and investigation
+    deadline, passes a structured-output schema, records tool calls and settles
+    every call in `llm_usage` / `daily_llm_cost`.
+  - `errors.ts` - `BudgetExceededError`, `ProviderUnavailableError` and
+    `AllProvidersFailedError` carrying each attempt's failure.
+- Budget errors are never retried on the fallback: the call, token, time and
+  cost caps apply to the whole investigation.
+
+### Ledger invariants
+
+The daily ledger reserves the configured worst-case cost before each network
+call and settles to the measured cost afterwards. Two defects were found by the
+Postgres integration test and fixed in this phase:
+
+1. Unqualified numeric parameters were inferred as `text`, so Postgres rejected
+   the upsert (`inconsistent types deduced for parameter $2`). Every money
+   parameter is now cast with `::numeric`.
+2. Settlement used two statements, so a retried `call_id` subtracted the
+   reservation twice and under-counted the day. Insert and settlement are now a
+   single statement guarded by `EXISTS (SELECT 1 FROM ins)`, so a duplicate
+   `call_id` is a no-op for both tables.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npm run test:coverage
+Test Files  20 passed (20)
+     Tests  177 passed (177)
+All files: 93.03% statements, 85.51% branches, 90.81% functions, 94.81% lines
+packages/agents-core/src: 86.48% statements, 84.05% lines
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  3 passed (3)   # migrations, LLM ledger, real Kafka round trip
+```
+
+`aiInvoke` (the thin `generateText` wrapper in `provider.ts`) is not covered by
+unit tests because it performs a network call; every other code path in
+`AgentRunner` is exercised through an injected `InvokeFn`. The real provider
+path is exercised in P3.6 when the agents service runs against a configured key.

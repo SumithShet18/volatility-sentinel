@@ -1,0 +1,22 @@
+{
+  "name": "@volsentry/agents-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.133",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@volsentry/config": "0.1.0",
+    "@volsentry/schemas": "0.1.0",
+    "ai": "^7.1.1",
+    "zod": "^4.6.7"
+  }
+}

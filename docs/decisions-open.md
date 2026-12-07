@@ -97,6 +97,24 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** One store already serves live replay and historical pages, and hash pinning proves provenance without committing hundreds of megabytes. Gaps remain gaps because only CSV rows are inserted.
 - **Impact:** Migration `0006_archive_manifest.sql`; `apps/sink/src/import-candles.ts`; `infra/archive/`.
 
+### A12 - LLM pricing is configuration and every call reserves its worst case
+
+- **Date:** 2026-12-07
+- **Status:** Locked for P3
+- **Question:** Section 7 requires per-node timeouts, token and cost accounting and a daily cost cap, but provider prices and output limits change independently of the code.
+- **Assumption:** `agents.pricing.<provider>.{inputPerMillionUsd,outputPerMillionUsd}` and `agents.budgets.{maxOutputTokens,maxCostPerCallUsd}` live in `config/default.yaml`. Before each LLM call the runner reserves `maxCostPerCallUsd` in `daily_llm_cost` with a single conditional upsert; a failed or aborted call releases it, a successful call settles to the measured cost in the same statement that inserts `llm_usage`. The reservation is the worst case for one call, so a partial failure can only over-reserve, never overspend. Measured cost is rounded to 8 decimals to match `numeric(14,8)`.
+- **Rationale:** Prices and limits are operator concerns; keeping them out of code satisfies the "no hard-coded thresholds" rule and lets the project key's available model be changed without a rebuild.
+- **Impact:** `packages/config`; `packages/agents-core/src/usage.ts`; `packages/agents-core/src/provider.ts`; migration `0005_agent_layer.sql`.
+
+### A13 - A missing API key is a first-class "no provider" state
+
+- **Date:** 2026-12-07
+- **Status:** Locked for P3
+- **Question:** The spec asks for a degraded, no-LLM report but does not say how the provider layer behaves when keys are absent.
+- **Assumption:** `createProviderAdapters` only builds adapters for providers with a configured key. `AgentRunner` then fails with `AllProvidersFailedError` naming every attempt. `AgentRunner` never fabricates output; the graph layer (P3.5) owns the deterministic degraded report that turns this error into a valid, flagged report.
+- **Rationale:** Keeping "no model available" distinct from "model returned bad output" lets the graph apply the right fallback and flag without hiding configuration errors.
+- **Impact:** `packages/agents-core/src/provider.ts`; P3.5 fallback path; `docs/agents.md`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

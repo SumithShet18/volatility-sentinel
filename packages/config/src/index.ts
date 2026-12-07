@@ -12,6 +12,11 @@ const envSchema = z.enum(['development', 'test', 'production']);
 const providerSchema = z.enum(['gemini', 'openrouter']);
 const newsProviderSchema = z.enum(['tavily', 'none']);
 
+const modelPricingSchema = z.object({
+  inputPerMillionUsd: z.number().nonnegative(),
+  outputPerMillionUsd: z.number().nonnegative(),
+});
+
 const urlString = z.string().refine((value) => {
   try {
     new URL(value);
@@ -104,9 +109,15 @@ export const configSchema = z
       budgets: z.object({
         maxLlmCalls: z.number().int().positive(),
         maxTokens: z.number().int().positive(),
+        maxOutputTokens: z.number().int().positive(),
         nodeTimeoutMs: z.number().int().positive(),
         totalTimeoutMs: z.number().int().positive(),
         dailyUsd: z.number().positive(),
+        maxCostPerCallUsd: z.number().positive(),
+      }),
+      pricing: z.object({
+        gemini: modelPricingSchema,
+        openrouter: modelPricingSchema,
       }),
       news: z.object({
         provider: newsProviderSchema,
@@ -207,6 +218,36 @@ export const configSchema = z
         path: ['telegram'],
         message: 'telegram.botToken and telegram.chatId are required when telegram.enabled is true',
       });
+    }
+
+    if (config.agents.budgets.maxCostPerCallUsd > config.agents.budgets.dailyUsd) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agents', 'budgets', 'maxCostPerCallUsd'],
+        message: 'maxCostPerCallUsd cannot exceed the daily USD cap',
+      });
+    }
+
+    for (const provider of [config.agents.primaryProvider, config.agents.fallbackProvider]) {
+      const price = config.agents.pricing[provider];
+      if (price.inputPerMillionUsd === 0 && price.outputPerMillionUsd === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agents', 'pricing', provider],
+          message: `pricing for ${provider} must not be zero when it can be called`,
+        });
+        continue;
+      }
+
+      const outputCost =
+        (config.agents.budgets.maxOutputTokens / 1_000_000) * price.outputPerMillionUsd;
+      if (outputCost > config.agents.budgets.maxCostPerCallUsd) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agents', 'budgets', 'maxCostPerCallUsd'],
+          message: `maxCostPerCallUsd must cover ${config.agents.budgets.maxOutputTokens} output tokens at ${provider} pricing ($${outputCost.toFixed(6)})`,
+        });
+      }
     }
   });
 
@@ -310,6 +351,13 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'JUDGE_MODEL', ['agents', 'models', 'judge']);
   setFromEnv(root, env, 'LLM_MAX_CALLS', ['agents', 'budgets', 'maxLlmCalls'], parseNumber);
   setFromEnv(root, env, 'LLM_MAX_TOKENS', ['agents', 'budgets', 'maxTokens'], parseNumber);
+  setFromEnv(
+    root,
+    env,
+    'LLM_MAX_OUTPUT_TOKENS',
+    ['agents', 'budgets', 'maxOutputTokens'],
+    parseNumber,
+  );
   setFromEnv(root, env, 'LLM_NODE_TIMEOUT_MS', ['agents', 'budgets', 'nodeTimeoutMs'], parseNumber);
   setFromEnv(
     root,
@@ -319,6 +367,13 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
     parseNumber,
   );
   setFromEnv(root, env, 'LLM_DAILY_BUDGET_USD', ['agents', 'budgets', 'dailyUsd'], parseNumber);
+  setFromEnv(
+    root,
+    env,
+    'LLM_MAX_COST_PER_CALL_USD',
+    ['agents', 'budgets', 'maxCostPerCallUsd'],
+    parseNumber,
+  );
   setFromEnv(root, env, 'NEWS_PROVIDER', ['agents', 'news', 'provider']);
   setFromEnv(root, env, 'NEWS_MAX_RESULTS', ['agents', 'news', 'maxResults'], parseNumber);
   setFromEnv(root, env, 'NEWS_WINDOW_HOURS', ['agents', 'news', 'windowHours'], parseNumber);
