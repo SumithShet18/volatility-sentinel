@@ -76,7 +76,7 @@ describe('postgres usage ledger', () => {
   it('reserves atomically only while the cap is respected', async () => {
     const statements: Array<{ text: string; values?: unknown[] }> = [];
     const db: Queryable = {
-      async query<T extends Record<string, unknown>>(text: string, values?: unknown[]) {
+      async query<T = Record<string, unknown>>(text: string, values?: unknown[]) {
         statements.push({ text, values });
         return {
           rows: (text.includes('RETURNING') ? [{ cost_usd: '1.25' }] : []) as unknown as T[],
@@ -92,7 +92,7 @@ describe('postgres usage ledger', () => {
 
   it('returns false when the atomic upsert does not return a row', async () => {
     const db: Queryable = {
-      async query<T extends Record<string, unknown>>() {
+      async query<T = Record<string, unknown>>() {
         return { rows: [] as T[] };
       },
     };
@@ -103,7 +103,7 @@ describe('postgres usage ledger', () => {
   it('settles the usage row and the reservation in one atomic statement', async () => {
     const statements: Array<{ text: string; values?: unknown[] }> = [];
     const db: Queryable = {
-      async query<T extends Record<string, unknown>>(text: string, values?: unknown[]) {
+      async query<T = Record<string, unknown>>(text: string, values?: unknown[]) {
         statements.push({ text, values });
         return { rows: [] as T[] };
       },
@@ -148,7 +148,7 @@ describe('postgres usage ledger', () => {
   it('releases a failed reservation without going negative', async () => {
     const statements: string[] = [];
     const db: Queryable = {
-      async query<T extends Record<string, unknown>>(text: string) {
+      async query<T = Record<string, unknown>>(text: string) {
         statements.push(text);
         return { rows: [] as T[] };
       },

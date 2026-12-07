@@ -7,6 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '@volsentry/config';
 import { topicPlan } from '@volsentry/messaging';
 import { PostgresUsageStore } from '../../packages/agents-core/src/index.js';
+import {
+  executeTool,
+  findSimilarEpisodesTool,
+  getAlertContextTool,
+  getDetectorSnapshotTool,
+  getReturnsMultiHorizonTool,
+  getThresholdConfigTool,
+  riskScoreTool,
+} from '../../packages/agents-core/src/tools/index.js';
 import { ARCHIVE_FILE_UPSERT, archiveFileParams } from '../../apps/sink/src/archive-manifest.js';
 import { runMigrations } from '../../apps/sink/src/migrations.js';
 
@@ -274,5 +283,144 @@ describe('Testcontainers infrastructure', () => {
       await consumer.disconnect();
       await producer.disconnect();
     }
+  });
+
+  it('runs the deterministic tools against real Postgres rows', async () => {
+    const database = requireValue(pool, 'pool');
+    const config = loadConfig({ path: configPath });
+    const alertAt = Date.parse('2022-11-09T12:00:00.000Z');
+    const episodeAt = Date.parse('2022-05-10T00:00:00.000Z');
+
+    await database.query(
+      `INSERT INTO detector_configs (version, params, created_at)
+       VALUES ('tools-cfg', $1::jsonb, '2022-01-01T00:00:00Z')
+       ON CONFLICT (version) DO NOTHING`,
+      [JSON.stringify({ elevatedZ: config.detector.elevatedZ, highZ: config.detector.highZ })],
+    );
+    await database.query(
+      `INSERT INTO threshold_proposals
+         (id, investigation_id, created_at, base_config_version, proposed, rationale, evidence, status)
+       VALUES ('tools-proposal', 'tools-investigation', '2022-11-01T00:00:00Z', 'tools-cfg',
+               $1::jsonb, 'Tools integration fixture.', '[]'::jsonb, 'pending')
+       ON CONFLICT (id) DO NOTHING`,
+      [JSON.stringify({ elevatedZ: 3.1 })],
+    );
+
+    const candle = async (at: number, close: number) => {
+      await database.query(
+        `INSERT INTO candles
+           (symbol, ts, open_time, close_time, open, high, low, close, volume, quote_volume, trades, source)
+         VALUES ('BTCUSDT', $1::timestamptz, $2, $3, $4, $4, $4, $4, 1, 1000, 10, 'replay')
+         ON CONFLICT (symbol, ts) DO NOTHING`,
+        [new Date(at).toISOString(), at, at + 59_999, close],
+      );
+    };
+    await candle(episodeAt, 100);
+    await candle(episodeAt + 60 * 60_000, 101);
+    await candle(episodeAt + 4 * 60 * 60_000, 98);
+    await candle(episodeAt + 24 * 60 * 60_000, 105);
+    await candle(Date.parse('2022-11-09T11:00:00.000Z'), 100);
+    await candle(alertAt, 102);
+
+    const volatility = async (
+      at: number,
+      close: number,
+      vol15m: number,
+      z: number,
+      volumeRatio: number,
+      tier: 'Normal' | 'Elevated' | 'High',
+    ) => {
+      await database.query(
+        `INSERT INTO volatility
+           (symbol, ts, open_time, close, vol_5m, vol_15m, vol_1h, vol_24h, ewma, parkinson,
+            volume_ratio, baseline_mean, baseline_std, z, percentile, tier, in_episode,
+            warming_up, gap_minutes, config_version, source)
+         VALUES ('BTCUSDT', $1::timestamptz, $2, $3, $4, $4, $4, $4, $4, $4,
+                 $5, 0.001, 0.0005, $6, 99, $7, $8, false, 0, 'tools-cfg', 'replay')
+         ON CONFLICT (symbol, ts) DO NOTHING`,
+        [new Date(at).toISOString(), at, close, vol15m, volumeRatio, z, tier, tier !== 'Normal'],
+      );
+    };
+    await volatility(episodeAt, 100, 0.003, 5, 2, 'High');
+    await volatility(Date.parse('2022-11-09T11:45:00.000Z'), 100, 0.002, 3, 1, 'Elevated');
+    await volatility(alertAt, 102, 0.004, 6, 3, 'High');
+
+    await database.query(
+      `INSERT INTO alerts
+         (alert_id, type, symbol, tier, episode_start, ts, vol_15m, baseline_mean, baseline_std,
+          z, reason, config_version, detector_version, source)
+       VALUES ('tools-alert-1', 'open', 'BTCUSDT', 'High', '2022-11-09T11:45:00Z',
+               $1::timestamptz, 0.004, 0.001, 0.0005, 6, 'High volatility', 'tools-cfg', '1.0.0', 'replay')
+       ON CONFLICT (alert_id, type) DO NOTHING`,
+      [new Date(alertAt).toISOString()],
+    );
+    await database.query(
+      `INSERT INTO episodes (alert_id, symbol, tier, max_tier, started_at, last_alert_at, closed_at, source)
+       VALUES ('tools-alert-1', 'BTCUSDT', 'High', 'High', '2022-11-09T11:45:00Z',
+               $1::timestamptz, NULL, 'replay')
+       ON CONFLICT (alert_id) DO NOTHING`,
+      [new Date(alertAt).toISOString()],
+    );
+    await database.query(
+      `INSERT INTO episodes (alert_id, symbol, tier, max_tier, started_at, last_alert_at, closed_at, source)
+       VALUES ('tools-ep-1', 'BTCUSDT', 'Elevated', 'High', '2022-05-10T00:00:00Z',
+               '2022-05-10T05:00:00Z', '2022-05-10T06:00:00Z', 'replay')
+       ON CONFLICT (alert_id) DO NOTHING`,
+    );
+
+    const ctx = {
+      db: database,
+      config,
+      alert: {
+        alertId: 'tools-alert-1',
+        symbol: 'BTCUSDT' as const,
+        ts: new Date(alertAt).toISOString(),
+        tier: 'High' as const,
+        episodeStart: '2022-11-09T11:45:00.000Z',
+        source: 'replay' as const,
+      },
+    };
+
+    const alert = await executeTool(getAlertContextTool, {}, ctx);
+    expect(alert.ok).toBe(true);
+    expect(alert.output).toMatchObject({
+      alertId: 'tools-alert-1',
+      tier: 'High',
+      z: 6,
+      episode: { alertId: 'tools-alert-1', closedAt: null },
+    });
+
+    const snapshot = await executeTool(getDetectorSnapshotTool, {}, ctx);
+    expect(snapshot.output).toMatchObject({ available: true, vol15m: 0.004, z: 6 });
+
+    const returns = await executeTool(getReturnsMultiHorizonTool, { horizons: [60] }, ctx);
+    expect(returns.output).toMatchObject({
+      horizons: [{ minutes: 60, returnFraction: 0.02, fromClose: 100, toClose: 102 }],
+    });
+
+    const analogues = await executeTool(findSimilarEpisodesTool, { limit: 3 }, ctx);
+    expect(analogues.output).toMatchObject({
+      insufficientHistory: true,
+      analogues: [
+        {
+          episodeId: 'tools-ep-1',
+          durationMinutes: 360,
+          forwardReturns: { h1: 0.01, h4: -0.02, h24: 0.05 },
+        },
+      ],
+    });
+
+    const risk = await executeTool(
+      riskScoreTool,
+      { z: 6, volumeRatio: 3, peerCount: 0, analogueSeverity: 0 },
+      ctx,
+    );
+    expect(risk.output).toMatchObject({ score: 61, level: 'Medium' });
+
+    const thresholds = await executeTool(getThresholdConfigTool, {}, ctx);
+    expect(thresholds.output).toMatchObject({
+      active: { version: 'tools-cfg' },
+      proposals: [{ id: 'tools-proposal', status: 'pending' }],
+    });
   });
 });

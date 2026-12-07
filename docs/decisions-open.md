@@ -115,6 +115,24 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** Keeping "no model available" distinct from "model returned bad output" lets the graph apply the right fallback and flag without hiding configuration errors.
 - **Impact:** `packages/agents-core/src/provider.ts`; P3.5 fallback path; `docs/agents.md`.
 
+### A14 - The tool set has twelve tools, not eleven
+
+- **Date:** 2026-12-07
+- **Status:** Locked for P3
+- **Question:** Section 7.2 lists eleven deterministic tools, but a threshold proposal must name the active detector configuration version it would replace, and none of the listed tools exposes that version.
+- **Assumption:** `get_threshold_config` is added as the twelfth read-only tool. It returns the active `detector_configs` row and the most recent `threshold_proposals` rows. It is bound only to the Risk Assessor.
+- **Rationale:** Without the active version the proposal cannot be applied safely, and reading it from a specialist tool keeps the LLM from inventing a version string.
+- **Impact:** `packages/agents-core/src/tools/thresholds.ts`; `docs/agents.md`; P3.6 threshold approval API.
+
+### A15 - Tools are anchored to the alert timestamp
+
+- **Date:** 2026-12-07
+- **Status:** Locked for P3
+- **Question:** Replaying an archived alert must not read today's data, but the spec does not state how tools pick "now".
+- **Assumption:** Every tool treats `alert.ts` as the current instant. Windows end there, correlations align to it, and `grounded_news_search` sends that date to the provider. `get_detector_snapshot` accepts an explicit `at` for a follow-up read, and the news tool echoes a requested `asOf` as `requestedAsOf` without moving the anchor; the graph never passes a wall-clock value.
+- **Rationale:** Deterministic replay is a project requirement; anchoring every read to the alert makes a re-run reproducible.
+- **Impact:** `packages/agents-core/src/tools/*`; P3.7 replay tests.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

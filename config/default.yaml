@@ -105,9 +105,32 @@ agents:
       inputPerMillionUsd: 0.3
       outputPerMillionUsd: 2.5
   news:
-    provider: tavily
+    # Grounded search is opt-in: without a configured provider the News agent
+    # reports "news unavailable" instead of guessing catalysts.
+    provider: none
+    endpoint: https://api.tavily.com/search
     maxResults: 5
     windowHours: 24
+  tools:
+    timeoutMs: 10000
+    defaults:
+      volWindowMinutes: 1440
+      correlationWindowMinutes: 1440
+      recentAlertsDays: 30
+      analogueLimit: 5
+      minAnalogues: 3
+    # Deterministic risk score: weights sum to 1 and the bands map the 0-100
+    # score to Low / Medium / High / Critical.
+    risk:
+      weights:
+        z: 0.45
+        volume: 0.2
+        peers: 0.15
+        analogue: 0.2
+      bands:
+        medium: 40
+        high: 65
+        critical: 85
   # API keys are supplied through environment variables, never committed.
 
 telegram:

@@ -43,9 +43,9 @@ export interface UsageStore {
 }
 
 export interface Queryable {
-  query<T extends Record<string, unknown>>(
+  query<T = Record<string, unknown>>(
     text: string,
-    values?: unknown[],
+    values?: readonly unknown[],
   ): Promise<{ rows: T[] }>;
 }
 

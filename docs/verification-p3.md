@@ -182,3 +182,55 @@ Test Files  1 passed (1)
 unit tests because it performs a network call; every other code path in
 `AgentRunner` is exercised through an injected `InvokeFn`. The real provider
 path is exercised in P3.6 when the agents service runs against a configured key.
+
+## P3.3 - Twelve deterministic, zod-typed tools
+
+### What changed
+
+- `packages/agents-core/src/tools/` adds one module per tool plus a shared
+  executor in `types.ts` and statistics helpers in `stats.ts`.
+- The executor validates the input with zod, enforces `agents.tools.timeoutMs`
+  with an `AbortController`, validates the output, and returns
+  `{ toolCallId, name, args, output?, outputHash, latencyMs, ok, error? }`.
+  Failures are data, not exceptions, so a node can degrade.
+- `index.ts` holds the registry, the per-agent tool allow-list from section 7.2,
+  and `createAiTools`, which binds the deterministic tools as AI SDK tools and
+  throws on failure so the model sees a tool error rather than bad data.
+- `grounded_news_search` queries the configured provider as of `alert.ts`,
+  sanitises external text, drops undated/out-of-window/post-alert/non-HTTP
+  results, and returns `available: false` when no provider is configured.
+- `risk_score` is pure: weighted z, volume, peer and analogue components with
+  configured bands; the LLM may only adjust it within the guardrail bounds.
+- Config gains `agents.news.endpoint`, `agents.tools.{timeoutMs,defaults,risk}`
+  and the env overrides `NEWS_ENDPOINT` and `TOOL_TIMEOUT_MS`. Risk weights must
+  sum to 1 and bands must ascend.
+- `Queryable` now accepts a readonly parameter array and any row type, so the
+  tools can reuse the same interface as the usage ledger.
+- `docs/agents.md` documents the catalogue; assumptions A14 (twelfth tool) and
+  A15 (alert-anchored reads) are recorded in `docs/decisions-open.md`.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npx vitest run
+Test Files  22 passed (22)
+     Tests  218 passed (218)
+npm run test:coverage
+Test Files  22 passed (22)
+     Tests  218 passed (218)
+All files: 94.24% statements, 83.18% branches, 94.56% functions, 96.08% lines
+packages/agents-core/src/tools: 95.77% statements, 80.28% branches, 97.79% lines
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  4 passed (4)   # migrations, LLM ledger, Kafka, real-Postgres tools
+```
+
+The integration test inserts candles, volatility rows, an alert, an open episode,
+a closed analogue episode, a detector config and a pending proposal, then runs
+`get_alert_context`, `get_detector_snapshot`, `get_returns_multi_horizon`,
+`find_similar_episodes`, `risk_score` and `get_threshold_config` through the real
+executor. It asserts the 60-minute return is 2%, the analogue's 1h/4h/24h forward
+returns are 1%/-2%/5%, and the deterministic risk score is 61 (Medium).

@@ -121,8 +121,32 @@ export const configSchema = z
       }),
       news: z.object({
         provider: newsProviderSchema,
+        endpoint: urlString,
         maxResults: z.number().int().positive(),
         windowHours: z.number().int().positive(),
+      }),
+      tools: z.object({
+        timeoutMs: z.number().int().positive(),
+        defaults: z.object({
+          volWindowMinutes: z.number().int().positive(),
+          correlationWindowMinutes: z.number().int().positive(),
+          recentAlertsDays: z.number().int().positive(),
+          analogueLimit: z.number().int().positive(),
+          minAnalogues: z.number().int().positive(),
+        }),
+        risk: z.object({
+          weights: z.object({
+            z: z.number().nonnegative(),
+            volume: z.number().nonnegative(),
+            peers: z.number().nonnegative(),
+            analogue: z.number().nonnegative(),
+          }),
+          bands: z.object({
+            medium: z.number().int().min(1).max(100),
+            high: z.number().int().min(1).max(100),
+            critical: z.number().int().min(1).max(100),
+          }),
+        }),
       }),
       secrets: z
         .object({
@@ -248,6 +272,33 @@ export const configSchema = z
           message: `maxCostPerCallUsd must cover ${config.agents.budgets.maxOutputTokens} output tokens at ${provider} pricing ($${outputCost.toFixed(6)})`,
         });
       }
+    }
+
+    if (config.agents.news.provider !== 'none' && !config.agents.secrets.tavilyApiKey) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agents', 'news', 'provider'],
+        message: 'a news provider requires agents.secrets.tavilyApiKey',
+      });
+    }
+
+    const weights = config.agents.tools.risk.weights;
+    const weightSum = weights.z + weights.volume + weights.peers + weights.analogue;
+    if (Math.abs(weightSum - 1) > 0.001) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agents', 'tools', 'risk', 'weights'],
+        message: `risk weights must sum to 1 (got ${weightSum})`,
+      });
+    }
+
+    const bands = config.agents.tools.risk.bands;
+    if (!(bands.medium < bands.high && bands.high < bands.critical)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agents', 'tools', 'risk', 'bands'],
+        message: 'risk bands must increase: medium < high < critical',
+      });
     }
   });
 
@@ -375,8 +426,10 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
     parseNumber,
   );
   setFromEnv(root, env, 'NEWS_PROVIDER', ['agents', 'news', 'provider']);
+  setFromEnv(root, env, 'NEWS_ENDPOINT', ['agents', 'news', 'endpoint']);
   setFromEnv(root, env, 'NEWS_MAX_RESULTS', ['agents', 'news', 'maxResults'], parseNumber);
   setFromEnv(root, env, 'NEWS_WINDOW_HOURS', ['agents', 'news', 'windowHours'], parseNumber);
+  setFromEnv(root, env, 'TOOL_TIMEOUT_MS', ['agents', 'tools', 'timeoutMs'], parseNumber);
 
   setFromEnv(root, env, 'GEMINI_API_KEY', ['agents', 'secrets', 'geminiApiKey']);
   setFromEnv(root, env, 'OPENROUTER_API_KEY', ['agents', 'secrets', 'openrouterApiKey']);

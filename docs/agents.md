@@ -38,8 +38,44 @@ The short-circuit path is `anomaly_investigator -> risk_assessor -> brief report
 | Market Analyst | Price, volume, cross-asset context | `get_returns_multi_horizon`, `get_volume_surge`, `get_cross_asset_correlation` |
 | Historical Analogue | Comparable past episodes | `find_similar_episodes` |
 | News Intelligence | Catalysts around the alert time | `grounded_news_search(asset, as_of, window)` |
-| Risk Assessor | Deterministic severity | `risk_score(z, volume_ratio, peer_count, analogue_severity)` |
+| Risk Assessor | Deterministic severity | `risk_score(z, volume_ratio, peer_count, analogue_severity)`, `get_threshold_config` |
 | Reporter | Structured report | none |
+| Verifier | Grounding and citation check | none |
+
+### 3.1 Tool catalogue
+
+Every tool is a zod-typed, read-only function of the alert. Tools never read the
+wall clock: the alert timestamp is "now" for windows, correlations and news. The
+executor in `packages/agents-core/src/tools/types.ts` validates the input,
+enforces `agents.tools.timeoutMs`, validates the output, and records a stable
+`outputHash` for the trace. A failure returns `ok: false` with the message, so a
+node can degrade instead of discarding the investigation.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `get_alert_context` | `alertId?` | Stored alert, detector reason, episode state |
+| `get_detector_snapshot` | `symbol?`, `at?` | Latest volatility row at or before the alert: every horizon, EWMA, Parkinson, volume ratio, baseline, z, percentile, tier, warm-up and gap state |
+| `get_vol_stats` | `symbol?`, `windowMinutes?` | Mean, std, min, max, p50/p90/p95/p99 and the current row for the trailing window |
+| `get_baseline_distribution` | `symbol?` | The non-overlapping 15-minute baseline samples the detector used |
+| `get_recent_alerts` | `symbol?`, `days?`, `limit?` | Recent alerts and closed episodes with duration, peak z and alert count |
+| `get_returns_multi_horizon` | `symbol?`, `horizons?` | Price return over 5m/15m/1h/4h/24h from stored candles; a missing close stays `null` |
+| `get_volume_surge` | `symbol?`, `windowMinutes?` | Current quote volume, trailing mean, ratio and percentile |
+| `get_cross_asset_correlation` | `symbol?`, `windowMinutes?`, `bucketMinutes?` | Correlated peer returns and which peers are elevated |
+| `find_similar_episodes` | `symbol?`, `limit?` | Nearest closed episodes by z/vol/volume/peer state plus descriptive 1h/4h/24h forward returns |
+| `grounded_news_search` | `asset?`, `asOf?`, `windowHours?` | Dated results inside the window from the configured provider, each marked `untrusted`; `available: false` when no provider is configured |
+| `risk_score` | `z`, `volumeRatio`, `peerCount`, `analogueSeverity?` | Deterministic 0..100 score, band, components and weights |
+| `get_threshold_config` | `proposalLimit?` | Active detector config version and recent proposals |
+
+The specification lists eleven tools. `get_threshold_config` is the twelfth: a
+threshold proposal must name the active config version it would replace, and no
+other tool exposes it (assumption A14).
+
+`grounded_news_search` is opt-in (`agents.news.provider: none` by default). With
+no provider or key it returns `available: false` and a reason; it never invents a
+catalyst. When enabled it queries the configured endpoint as of the alert
+timestamp, drops results that are undated, outside the window, after the alert,
+or carry a non-HTTP URL, and returns only the provider's own metadata as
+sources.
 
 ## 4. Routing policy
 

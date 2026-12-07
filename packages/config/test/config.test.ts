@@ -71,8 +71,10 @@ describe('configuration', () => {
       LLM_DAILY_BUDGET_USD: '1.5',
       LLM_MAX_COST_PER_CALL_USD: '0.02',
       NEWS_PROVIDER: 'none',
+      NEWS_ENDPOINT: 'https://news.example/search',
       NEWS_MAX_RESULTS: '3',
       NEWS_WINDOW_HOURS: '12',
+      TOOL_TIMEOUT_MS: '2500',
       GEMINI_API_KEY: 'gemini-key',
       OPENROUTER_API_KEY: 'openrouter-key',
       TAVILY_API_KEY: 'tavily-key',
@@ -124,7 +126,15 @@ describe('configuration', () => {
       maxCostPerCallUsd: 0.02,
     });
     expect(config.agents.pricing.gemini.outputPerMillionUsd).toBe(2.5);
-    expect(config.agents.news).toEqual({ provider: 'none', maxResults: 3, windowHours: 12 });
+    expect(config.agents.news).toEqual({
+      provider: 'none',
+      endpoint: 'https://news.example/search',
+      maxResults: 3,
+      windowHours: 12,
+    });
+    expect(config.agents.tools.timeoutMs).toBe(2500);
+    expect(config.agents.tools.risk.weights.z).toBe(0.45);
+    expect(config.agents.tools.risk.bands).toEqual({ medium: 40, high: 65, critical: 85 });
     expect(config.agents.secrets).toEqual({
       geminiApiKey: 'gemini-key',
       openrouterApiKey: 'openrouter-key',
@@ -231,6 +241,26 @@ describe('configuration', () => {
     budgets.maxOutputTokens = 100_000;
     budgets.maxCostPerCallUsd = 0.05;
     expect(() => parseConfig(raw, {})).toThrow(/output tokens/);
+  });
+
+  it('rejects a news provider without an API key', () => {
+    const raw = baseRaw();
+    nested(nested(raw, 'agents'), 'news').provider = 'tavily';
+    expect(() => parseConfig(raw, {})).toThrow(/tavilyApiKey/);
+  });
+
+  it('rejects risk weights that do not sum to 1', () => {
+    const raw = baseRaw();
+    const risk = nested(nested(nested(raw, 'agents'), 'tools'), 'risk') as Record<string, unknown>;
+    risk.weights = { z: 0.5, volume: 0.2, peers: 0.15, analogue: 0.2 };
+    expect(() => parseConfig(raw, {})).toThrow(/weights/);
+  });
+
+  it('rejects risk bands that are not ascending', () => {
+    const raw = baseRaw();
+    const risk = nested(nested(nested(raw, 'agents'), 'tools'), 'risk') as Record<string, unknown>;
+    risk.bands = { medium: 65, high: 40, critical: 85 };
+    expect(() => parseConfig(raw, {})).toThrow(/bands/);
   });
 
   it('rejects a missing root section', () => {
