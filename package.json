@@ -27,6 +27,7 @@
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
     "infra:config": "docker compose -f infra/docker-compose.yml config",
     "db:migrate": "npm run migrate -w @volsentry/sink",
+    "db:readonly-role": "npm run readonly-role -w @volsentry/sink",
     "db:import-candles": "npm run import-candles -w @volsentry/sink",
     "verify-replay": "npm run verify-replay -w @volsentry/sink",
     "dev:producer": "npm run dev -w @volsentry/producer",

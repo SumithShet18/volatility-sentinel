@@ -60,29 +60,35 @@ export const getThresholdConfigTool = defineTool({
     const active = await ctx.db.query<ConfigRow>(
       `SELECT version, params, created_at
          FROM detector_configs
+        WHERE created_at <= $1
         ORDER BY created_at DESC
         LIMIT 1`,
+      [ctx.alert.ts],
     );
     const proposals = await ctx.db.query<ProposalRow>(
       `SELECT id, created_at, base_config_version, proposed, status
          FROM threshold_proposals
+        WHERE created_at <= $1
         ORDER BY created_at DESC
-        LIMIT $1`,
-      [limit],
+        LIMIT $2`,
+      [ctx.alert.ts, limit],
     );
 
-    const row = active.rows[0];
+    const asOfMs = Date.parse(ctx.alert.ts);
+    const row = active.rows.find((candidate) => Date.parse(toIso(candidate.created_at)) <= asOfMs);
     return {
       active: row
         ? { version: row.version, params: row.params, createdAt: toIso(row.created_at) }
         : null,
-      proposals: proposals.rows.map((proposal) => ({
-        id: proposal.id,
-        createdAt: toIso(proposal.created_at),
-        baseConfigVersion: proposal.base_config_version,
-        proposed: proposal.proposed,
-        status: proposal.status,
-      })),
+      proposals: proposals.rows
+        .filter((proposal) => Date.parse(toIso(proposal.created_at)) <= asOfMs)
+        .map((proposal) => ({
+          id: proposal.id,
+          createdAt: toIso(proposal.created_at),
+          baseConfigVersion: proposal.base_config_version,
+          proposed: proposal.proposed,
+          status: proposal.status,
+        })),
     };
   },
 });

@@ -16,12 +16,14 @@ import { getReturnsMultiHorizonTool } from './returns.js';
 import { getVolumeSurgeTool } from './volume.js';
 import { getCrossAssetCorrelationTool } from './correlation.js';
 import { findSimilarEpisodesTool } from './analogues.js';
+import { recallPastInvestigationsTool } from './recall.js';
 import { groundedNewsSearchTool } from './news.js';
 import { riskScoreTool } from './risk.js';
 import { getThresholdConfigTool } from './thresholds.js';
 
 export * from './types.js';
 export * from './stats.js';
+export * from './db.js';
 export {
   getAlertContextTool,
   getDetectorSnapshotTool,
@@ -32,6 +34,7 @@ export {
   getVolumeSurgeTool,
   getCrossAssetCorrelationTool,
   findSimilarEpisodesTool,
+  recallPastInvestigationsTool,
   groundedNewsSearchTool,
   riskScoreTool,
   getThresholdConfigTool,
@@ -48,6 +51,7 @@ export const toolRegistry: Record<ToolName, ErasedTool> = {
   get_volume_surge: getVolumeSurgeTool,
   get_cross_asset_correlation: getCrossAssetCorrelationTool,
   find_similar_episodes: findSimilarEpisodesTool,
+  recall_past_investigations: recallPastInvestigationsTool,
   grounded_news_search: groundedNewsSearchTool,
   risk_score: riskScoreTool,
   get_threshold_config: getThresholdConfigTool,
@@ -55,10 +59,10 @@ export const toolRegistry: Record<ToolName, ErasedTool> = {
 
 /** Which tools each specialist may select, per section 7.2. */
 export const agentToolNames: Record<AgentId, ToolName[]> = {
-  supervisor: ['get_alert_context', 'get_detector_snapshot'],
+  supervisor: ['get_alert_context', 'get_detector_snapshot', 'recall_past_investigations'],
   anomaly_investigator: ['get_vol_stats', 'get_baseline_distribution', 'get_recent_alerts'],
   market_analyst: ['get_returns_multi_horizon', 'get_volume_surge', 'get_cross_asset_correlation'],
-  historical_analogue: ['find_similar_episodes'],
+  historical_analogue: ['find_similar_episodes', 'recall_past_investigations'],
   news_intelligence: ['grounded_news_search'],
   risk_assessor: ['risk_score', 'get_threshold_config'],
   reporter: [],

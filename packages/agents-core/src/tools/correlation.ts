@@ -71,6 +71,7 @@ export const getCrossAssetCorrelationTool = defineTool({
       );
       const grid = result.rows
         .map((row) => ({ at: Date.parse(toIso(row.ts)), close: row.close }))
+        .filter((point) => point.at <= asOf.getTime())
         .filter((point) => point.at % bucketMs === 0);
       return logReturns(grid);
     };

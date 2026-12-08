@@ -36,6 +36,19 @@ function success(usage = { inputTokens: 1000, outputTokens: 500 }) {
     usage,
     toolCalls: [{ toolName: 'get_vol_stats', input: { symbol: 'BTCUSDT' } }],
     toolResults: [{ toolName: 'get_vol_stats', output: { z: 4 } }],
+    steps: [
+      {
+        toolCalls: [
+          {
+            toolCallId: 'call-1',
+            toolName: 'get_vol_stats',
+            input: { symbol: 'BTCUSDT' },
+            output: { z: 4 },
+          },
+        ],
+        usage,
+      },
+    ],
   };
 }
 

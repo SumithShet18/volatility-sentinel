@@ -65,7 +65,9 @@ export const getVolStatsTool = defineTool({
       [symbol, from.toISOString(), to.toISOString()],
     );
 
-    const rows = result.rows;
+    const rows = result.rows.filter(
+      (row) => Date.parse(toIso(row.ts)) <= Date.parse(to.toISOString()),
+    );
     const values = rows.map((row) => row.vol_15m);
     const last = rows[rows.length - 1];
 

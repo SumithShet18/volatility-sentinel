@@ -111,8 +111,17 @@ agents:
     endpoint: https://api.tavily.com/search
     maxResults: 5
     windowHours: 24
+  routing:
+    # Elevated tier selects the Market Analyst only when volume is at least this
+    # multiple of the trailing baseline.
+    marketElevatedVolumeRatio: 2
+    # Two or more elevated peers (BTC/ETH/SOL) means the move is systemic, so the
+    # News agent is not asked to explain it as a single-asset catalyst.
+    systemicPeerCount: 2
   tools:
     timeoutMs: 10000
+    # Postgres cancels a tool query before the executor's own timeout fires.
+    statementTimeoutMs: 8000
     defaults:
       volWindowMinutes: 1440
       correlationWindowMinutes: 1440

@@ -56,10 +56,12 @@ export const getVolumeSurgeTool = defineTool({
       [symbol, from.toISOString(), asOf.toISOString()],
     );
 
-    const rows = result.rows.map((row) => ({
-      at: Date.parse(toIso(row.ts)),
-      quoteVolume: row.quote_volume,
-    }));
+    const rows = result.rows
+      .map((row) => ({
+        at: Date.parse(toIso(row.ts)),
+        quoteVolume: row.quote_volume,
+      }))
+      .filter((row) => row.at <= asOf.getTime());
     const last = rows[rows.length - 1];
     const current =
       last && asOf.getTime() - last.at <= 2 * MINUTE_MS

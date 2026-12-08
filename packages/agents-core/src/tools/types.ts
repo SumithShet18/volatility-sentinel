@@ -14,6 +14,7 @@ export const toolNames = [
   'get_volume_surge',
   'get_cross_asset_correlation',
   'find_similar_episodes',
+  'recall_past_investigations',
   'grounded_news_search',
   'risk_score',
   'get_threshold_config',

@@ -133,6 +133,24 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** Deterministic replay is a project requirement; anchoring every read to the alert makes a re-run reproducible.
 - **Impact:** `packages/agents-core/src/tools/*`; P3.7 replay tests.
 
+### A16 - Prior investigations are a tool, not a free-text memory
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7 asks agents to recall past investigations, but the original tool list only offered prior price episodes.
+- **Assumption:** `recall_past_investigations` is added as the thirteenth read-only tool. It returns investigations for the same symbol whose `created_at` and `inserted_at` are both strictly before `alert.ts`, with risk level, headline and the stored executive summary. An investigation that started or was persisted after the alert is never visible, so a replay cannot read its own future.
+- **Rationale:** Prior reports are higher-level evidence than raw episodes, and keeping the filter in the tool protects the lookahead guarantee.
+- **Impact:** `packages/agents-core/src/tools/recall.ts`; `docs/agents.md`.
+
+### A17 - Tool database connections are SELECT-only and bounded
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7.3 requires read-only tools, but a connection string alone does not prevent a write or an unbounded query.
+- **Assumption:** Agent tools connect through a dedicated `volsentry_readonly` role created by `npm run db:readonly-role` with `default_transaction_read_only=on` and `SELECT`-only grants. `createToolDatabase` also sets `statement_timeout` (and an idle-in-transaction timeout) shorter than `agents.tools.timeoutMs`, and `verify()` refuses a pool that is writable or a superuser. The application keeps its own writable connection; the tool pool never shares it.
+- **Rationale:** Three independent layers (grants, session flag, startup check) mean a single mistake cannot turn a tool into a writer, and a slow query is cancelled by Postgres before the executor's own timeout.
+- **Impact:** `infra/db/migrations/0007_readonly_role.sql`; `apps/sink/src/readonly-role.ts`; `packages/agents-core/src/tools/db.ts`; `packages/config` (`database.readOnlyUrl`, `agents.tools.statementTimeoutMs`).
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

@@ -53,6 +53,20 @@ export interface ToolResultRecord {
   output: unknown;
 }
 
+/** One tool decision from a model step, with its result once the step finished. */
+export interface InvocationToolCall {
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+  output?: unknown;
+}
+
+/** A single `generateText` step: its tool calls and the tokens that step used. */
+export interface InvocationStep {
+  toolCalls: InvocationToolCall[];
+  usage: TokenUsage;
+}
+
 export interface AgentRequest<T> {
   node: string;
   instructions: string;
@@ -76,6 +90,8 @@ export interface AgentCompletion<T> {
   latencyMs: number;
   toolCalls: ToolCallRecord[];
   toolResults: ToolResultRecord[];
+  /** Model steps in order; the graph turns these into `agent_traces` rows. */
+  steps: InvocationStep[];
   attempts: number;
 }
 
@@ -85,6 +101,7 @@ export interface Invocation {
   usage: TokenUsage;
   toolCalls: ToolCallRecord[];
   toolResults: ToolResultRecord[];
+  steps: InvocationStep[];
 }
 
 export interface InvokeOptions {
@@ -97,12 +114,47 @@ export interface InvokeOptions {
 
 export type InvokeFn = (options: InvokeOptions) => Promise<Invocation>;
 
+interface StepLike {
+  toolCalls?: ReadonlyArray<{ toolCallId?: string; toolName: string; input: unknown }>;
+  toolResults?: ReadonlyArray<{ toolCallId?: string; toolName: string; output: unknown }>;
+  usage?: { inputTokens?: number; outputTokens?: number };
+}
+
 interface ResultLike {
   text: string;
   output: unknown;
   toolCalls: ReadonlyArray<{ toolName: string; input: unknown }>;
   toolResults: ReadonlyArray<{ toolName: string; output: unknown }>;
   usage: { inputTokens?: number; outputTokens?: number };
+  steps?: ReadonlyArray<StepLike>;
+}
+
+function mapStep(step: StepLike, index: number): InvocationStep {
+  const results = step.toolResults ?? [];
+  const toolCalls = (step.toolCalls ?? []).map((call, callIndex) => {
+    const byId =
+      call.toolCallId === undefined
+        ? undefined
+        : results.find((result) => result.toolCallId === call.toolCallId);
+    const result =
+      byId ??
+      results.find((candidate) => candidate.toolName === call.toolName) ??
+      results[callIndex];
+    return {
+      toolCallId: call.toolCallId ?? `${index}-${callIndex}-${call.toolName}`,
+      toolName: call.toolName,
+      input: call.input,
+      ...(result === undefined ? {} : { output: result.output }),
+    };
+  });
+
+  return {
+    toolCalls,
+    usage: {
+      inputTokens: step.usage?.inputTokens ?? 0,
+      outputTokens: step.usage?.outputTokens ?? 0,
+    },
+  };
 }
 
 function toInvocation(result: ResultLike): Invocation {
@@ -118,6 +170,7 @@ function toInvocation(result: ResultLike): Invocation {
       toolName: tool.toolName,
       output: tool.output,
     })),
+    steps: (result.steps ?? []).map(mapStep),
   };
 }
 
@@ -298,6 +351,7 @@ export class AgentRunner {
           latencyMs,
           toolCalls: invocation.toolCalls,
           toolResults: invocation.toolResults,
+          steps: invocation.steps,
           attempts,
         };
       } catch (error) {

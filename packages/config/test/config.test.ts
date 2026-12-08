@@ -58,6 +58,7 @@ describe('configuration', () => {
       DETECTOR_EXIT_Z: '1.2',
       DETECTOR_COOLDOWN_MINUTES: '45',
       DATABASE_URL: 'postgres://user:pass@db:5432/test',
+      DATABASE_READONLY_URL: 'postgres://ro:pass@db:5432/test',
       PRIMARY_LLM_PROVIDER: 'openrouter',
       FALLBACK_LLM_PROVIDER: 'gemini',
       GEMINI_MODEL: 'gemini-test',
@@ -75,6 +76,7 @@ describe('configuration', () => {
       NEWS_MAX_RESULTS: '3',
       NEWS_WINDOW_HOURS: '12',
       TOOL_TIMEOUT_MS: '2500',
+      TOOL_STATEMENT_TIMEOUT_MS: '2000',
       GEMINI_API_KEY: 'gemini-key',
       OPENROUTER_API_KEY: 'openrouter-key',
       TAVILY_API_KEY: 'tavily-key',
@@ -109,6 +111,7 @@ describe('configuration', () => {
     expect(config.detector.exitZ).toBe(1.2);
     expect(config.detector.cooldownMinutes).toBe(45);
     expect(config.database.url).toBe('postgres://user:pass@db:5432/test');
+    expect(config.database.readOnlyUrl).toBe('postgres://ro:pass@db:5432/test');
     expect(config.agents.primaryProvider).toBe('openrouter');
     expect(config.agents.fallbackProvider).toBe('gemini');
     expect(config.agents.models).toEqual({
@@ -133,6 +136,11 @@ describe('configuration', () => {
       windowHours: 12,
     });
     expect(config.agents.tools.timeoutMs).toBe(2500);
+    expect(config.agents.tools.statementTimeoutMs).toBe(2000);
+    expect(config.agents.routing).toEqual({
+      marketElevatedVolumeRatio: 2,
+      systemicPeerCount: 2,
+    });
     expect(config.agents.tools.risk.weights.z).toBe(0.45);
     expect(config.agents.tools.risk.bands).toEqual({ medium: 40, high: 65, critical: 85 });
     expect(config.agents.secrets).toEqual({
@@ -261,6 +269,14 @@ describe('configuration', () => {
     const risk = nested(nested(nested(raw, 'agents'), 'tools'), 'risk') as Record<string, unknown>;
     risk.bands = { medium: 65, high: 40, critical: 85 };
     expect(() => parseConfig(raw, {})).toThrow(/bands/);
+  });
+
+  it('rejects a statement timeout that is not shorter than the tool timeout', () => {
+    const raw = baseRaw();
+    const tools = nested(nested(raw, 'agents'), 'tools') as Record<string, unknown>;
+    tools.statementTimeoutMs = 20_000;
+    tools.timeoutMs = 10_000;
+    expect(() => parseConfig(raw, {})).toThrow(/statementTimeoutMs/);
   });
 
   it('rejects a missing root section', () => {

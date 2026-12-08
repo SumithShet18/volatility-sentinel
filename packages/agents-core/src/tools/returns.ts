@@ -70,7 +70,9 @@ export const getReturnsMultiHorizonTool = defineTool({
         ORDER BY ts ASC`,
       [symbol, from.toISOString(), asOf.toISOString()],
     );
-    const rows = result.rows.map((row) => ({ at: Date.parse(toIso(row.ts)), close: row.close }));
+    const rows = result.rows
+      .map((row) => ({ at: Date.parse(toIso(row.ts)), close: row.close }))
+      .filter((row) => row.at <= asOf.getTime());
     const now = closeAt(rows, asOf.getTime());
 
     return {

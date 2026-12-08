@@ -234,3 +234,73 @@ a closed analogue episode, a detector config and a pending proposal, then runs
 `find_similar_episodes`, `risk_score` and `get_threshold_config` through the real
 executor. It asserts the 60-minute return is 2%, the analogue's 1h/4h/24h forward
 returns are 1%/-2%/5%, and the deterministic risk score is 61 (Medium).
+
+## P3.4 pre-work (a)-(d): recall tool, read-only tools, lookahead guard, deliverable audit
+
+### What changed
+
+- **Recall.** `recall_past_investigations` is the thirteenth deterministic tool
+  (`packages/agents-core/src/tools/recall.ts`). It returns investigations for a
+  symbol whose `created_at` and `inserted_at` are both strictly before
+  `alert.ts`, with risk level, headline and the stored executive summary. It is
+  bound to the Supervisor and the Historical Analogue.
+- **Read-only tool database.** Migration `0007_readonly_role.sql` plus
+  `apps/sink/src/readonly-role.ts` (CLI `npm run db:readonly-role`) create or
+  rotate `volsentry_readonly` with `default_transaction_read_only=on` and
+  `SELECT`-only grants. `packages/agents-core/src/tools/db.ts` adds
+  `createToolDatabase`, which sets `statement_timeout` and
+  `idle_in_transaction_session_timeout` below `agents.tools.timeoutMs`, and
+  `verify()` fails closed on a writable pool or a superuser.
+- **Config.** `database.readOnlyUrl` (`DATABASE_READONLY_URL`) and
+  `agents.tools.statementTimeoutMs` (`TOOL_STATEMENT_TIMEOUT_MS`, default 8000)
+  were added; `parseConfig` rejects a statement timeout that is not shorter than
+  the tool timeout. `agents.routing.{marketElevatedVolumeRatio,systemicPeerCount}`
+  moves the routing thresholds out of code for P3.4.
+- **Lookahead guard.** Every database-backed tool now filters rows after the
+  alert in code as well as in SQL, `alert_context`/`thresholds` bound their
+  queries by `alert.ts`, and `analogues` reads the feature row only at or before
+  the alert.
+- **Traces.** `provider.ts` now exposes the model's own `steps` (per-step tool
+  calls and token usage); `packages/agents-core/src/traces.ts` turns them into
+  `toolInvocation` and `agentTrace` rows, so a call is recorded from the model's
+  step result rather than only from executor logs.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npx vitest run
+Test Files  23 passed (23)
+     Tests  232 passed (232)
+npm run test:coverage
+Statements : 90.82% (950/1046)
+Branches   : 75.75% (500/660)
+Functions  : 87.85% (188/214)
+Lines      : 92.14% (891/967)
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  5 passed (5)
+```
+
+The lookahead suite (`packages/agents-core/test/tools/lookahead.test.ts`) adds
+one case per tool proving a post-`alert.ts` row never changes the output, and
+asserts `risk_score` reads no rows at all. The integration suite proves the tool
+pool can `SELECT` but its `INSERT` is rejected both by the read-only session and
+by missing grants, that `pg_sleep` is cancelled by `statement_timeout`, and that
+`verify()` rejects the writable superuser pool.
+
+### Deliverable audit (P3.0-P3.2)
+
+| Deliverable | Evidence |
+|---|---|
+| Agent tables and schemas | `0005_agent_layer.sql`: `agent_plans`, `agent_traces`, `handoffs`, `llm_usage`, `daily_llm_cost`, `investigation_requests`; `packages/schemas/src/agent.ts` |
+| Agent page shell reading the API | `apps/web/src/pages/AgentsPage.tsx`, `apps/web/src/lib/api.ts` |
+| 2020-2022 archive import | `candles` source `archive`: BTC 1,575,994; ETH 1,575,993; SOL 1,255,415 (from 2020-08-11); 4,407,402 rows / 101 files |
+| Pinned file manifest | `infra/archive/binance-1m-2020-2022.manifest.json`, mirrored in `archive_files` (101 rows, 4,407,402 rows) |
+| Provider abstraction and budgets | `packages/agents-core/src/provider.ts`, `usage.ts`; `agents.pricing`, `agents.budgets`, daily ledger |
+| Deterministic tools | `packages/agents-core/src/tools/*` (13 tools) with unit and integration tests |
+
+No P3.0-P3.2 deliverable was found missing. Parquet export under `data/` is
+deferred to P4 by assumption A11 and is not claimed here.

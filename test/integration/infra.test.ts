@@ -8,14 +8,17 @@ import { loadConfig } from '@volsentry/config';
 import { topicPlan } from '@volsentry/messaging';
 import { PostgresUsageStore } from '../../packages/agents-core/src/index.js';
 import {
+  createToolDatabase,
   executeTool,
   findSimilarEpisodesTool,
   getAlertContextTool,
   getDetectorSnapshotTool,
   getReturnsMultiHorizonTool,
   getThresholdConfigTool,
+  recallPastInvestigationsTool,
   riskScoreTool,
 } from '../../packages/agents-core/src/tools/index.js';
+import { ensureReadOnlyRole } from '../../apps/sink/src/readonly-role.js';
 import { ARCHIVE_FILE_UPSERT, archiveFileParams } from '../../apps/sink/src/archive-manifest.js';
 import { runMigrations } from '../../apps/sink/src/migrations.js';
 
@@ -368,6 +371,20 @@ describe('Testcontainers infrastructure', () => {
        ON CONFLICT (alert_id) DO NOTHING`,
     );
 
+    await database.query(
+      `INSERT INTO investigations
+         (investigation_id, alert_id, symbol, created_at, risk_level, risk_score,
+          headline, report, source, inserted_at)
+       VALUES
+         ('tools-past-investigation', 'tools-past-alert', 'BTCUSDT',
+          '2022-11-08T00:00:00Z', 'High', 80, 'Past headline', '{}'::jsonb, 'replay',
+          '2022-11-08T01:00:00Z'),
+         ('tools-future-investigation', 'tools-future-alert', 'BTCUSDT',
+          '2022-11-10T00:00:00Z', 'High', 80, 'Future headline', '{}'::jsonb, 'replay',
+          '2022-11-10T01:00:00Z')
+       ON CONFLICT (investigation_id) DO NOTHING`,
+    );
+
     const ctx = {
       db: database,
       config,
@@ -422,5 +439,77 @@ describe('Testcontainers infrastructure', () => {
       active: { version: 'tools-cfg' },
       proposals: [{ id: 'tools-proposal', status: 'pending' }],
     });
+
+    const recall = await executeTool(recallPastInvestigationsTool, {}, ctx);
+    expect(recall.output).toMatchObject({
+      count: 1,
+      matches: [{ investigationId: 'tools-past-investigation' }],
+    });
+  });
+
+  it('enforces a SELECT-only role and statement timeout for tool connections', async () => {
+    const database = requireValue(pool, 'pool');
+    const host = requireValue(timescale, 'timescale').getHost();
+    const port = requireValue(timescale, 'timescale').getMappedPort(5432);
+    const role = 'vs_tool_ro_test';
+
+    const dropRole = async () => {
+      const exists = await database.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+      if (exists.rowCount) {
+        await database.query(`DROP OWNED BY ${role}`);
+        await database.query(`DROP ROLE ${role}`);
+      }
+    };
+    await dropRole();
+    await ensureReadOnlyRole(database, { role, password: 'ro-secret' });
+
+    const roleUrl = `postgres://${role}:ro-secret@${host}:${port}/volsentry`;
+    const adminUrl = `postgres://volsentry:volsentry_dev@${host}:${port}/volsentry`;
+
+    const toolDb = createToolDatabase({ connectionString: roleUrl, statementTimeoutMs: 300 });
+    try {
+      await toolDb.verify();
+      const readable = await toolDb.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM candles',
+      );
+      expect(Number(readable.rows[0]?.count)).toBeGreaterThan(0);
+
+      await expect(
+        toolDb.query(
+          `INSERT INTO candles
+             (symbol, ts, open_time, close_time, open, high, low, close, volume, quote_volume, trades, source)
+           VALUES ('BTCUSDT', '2030-01-01T00:00:00Z', 1, 2, 1, 1, 1, 1, 1, 1, 1, 'replay')`,
+        ),
+      ).rejects.toThrow(/read-only/);
+
+      await expect(toolDb.query('SELECT pg_sleep(2)')).rejects.toThrow(/statement timeout/);
+    } finally {
+      await toolDb.close();
+    }
+
+    // The role's grants deny writes even if a caller turns read-only mode off.
+    const rolePool = new Pool({ connectionString: roleUrl });
+    try {
+      await rolePool.query('SET default_transaction_read_only = off');
+      await expect(
+        rolePool.query(
+          `INSERT INTO candles
+             (symbol, ts, open_time, close_time, open, high, low, close, volume, quote_volume, trades, source)
+           VALUES ('BTCUSDT', '2030-01-01T00:00:00Z', 1, 2, 1, 1, 1, 1, 1, 1, 1, 'replay')`,
+        ),
+      ).rejects.toThrow(/permission denied/);
+    } finally {
+      await rolePool.end();
+    }
+
+    // verify() fails closed when the pool is pointed at the writable superuser.
+    const writable = createToolDatabase({ connectionString: adminUrl, statementTimeoutMs: 300 });
+    try {
+      await expect(writable.verify()).rejects.toThrow(/superuser/);
+    } finally {
+      await writable.close();
+    }
+
+    await dropRole();
   });
 });

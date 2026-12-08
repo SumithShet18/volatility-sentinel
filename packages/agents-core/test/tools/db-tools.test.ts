@@ -13,7 +13,7 @@ import {
   executeTool,
   riskScoreTool,
 } from '../../src/tools/index.js';
-import { scriptedDb, toolContext } from '../helpers/tool-context.js';
+import { defaultAlert, scriptedDb, toolContext } from '../helpers/tool-context.js';
 
 describe('get_alert_context', () => {
   it('maps the alert and its episode', async () => {
@@ -51,7 +51,7 @@ describe('get_alert_context', () => {
 
     const result = await getAlertContextTool.run({}, ctx);
 
-    expect(db.calls[0]?.values).toEqual(['BTCUSDT-open-1']);
+    expect(db.calls[0]?.values).toEqual(['BTCUSDT-open-1', defaultAlert.ts]);
     expect(result).toMatchObject({
       alertId: 'BTCUSDT-open-1',
       type: 'open',
@@ -96,7 +96,7 @@ describe('get_alert_context', () => {
 
     const result = await getAlertContextTool.run({ alertId: 'ETHUSDT-open-2' }, toolContext(db));
     expect(result.episode).toBeNull();
-    expect(db.calls[0]?.values).toEqual(['ETHUSDT-open-2']);
+    expect(db.calls[0]?.values).toEqual(['ETHUSDT-open-2', defaultAlert.ts]);
   });
 
   it('rejects an alert that is not stored', async () => {
@@ -383,7 +383,17 @@ describe('get_cross_asset_correlation', () => {
 describe('find_similar_episodes', () => {
   it('ranks analogues and summarises forward returns', async () => {
     const db = scriptedDb([
-      { rows: [{ vol_15m: 0.004, z: 6, volume_ratio: 3, peer_elevated: 1 }] },
+      {
+        rows: [
+          {
+            ts: new Date('2022-11-09T11:59:00.000Z'),
+            vol_15m: 0.004,
+            z: 6,
+            volume_ratio: 3,
+            peer_elevated: 1,
+          },
+        ],
+      },
       {
         rows: [
           {

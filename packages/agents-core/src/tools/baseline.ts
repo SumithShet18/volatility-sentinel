@@ -57,6 +57,7 @@ export const getBaselineDistributionTool = defineTool({
     );
 
     const points = result.rows
+      .filter((row) => Date.parse(toIso(row.ts)) <= Date.parse(to.toISOString()))
       .filter((row) => Number(row.open_time) % gridMs === 0)
       .slice(-detector.baselinePoints)
       .map((row) => ({ ts: toIso(row.ts), vol15m: row.vol_15m }));

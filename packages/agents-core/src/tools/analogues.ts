@@ -59,6 +59,7 @@ const outputSchema = z
   .strict();
 
 interface FeatureRow {
+  ts: Date | string;
   vol_15m: number | null;
   z: number | null;
   volume_ratio: number | null;
@@ -102,7 +103,7 @@ export const findSimilarEpisodesTool = defineTool({
     const asOf = new Date(ctx.alert.ts);
 
     const featureResult = await ctx.db.query<FeatureRow>(
-      `SELECT v.vol_15m, v.z, v.volume_ratio,
+      `SELECT v.ts, v.vol_15m, v.z, v.volume_ratio,
               (SELECT count(*)::int FROM volatility p
                 WHERE p.ts = v.ts AND p.symbol <> v.symbol AND p.tier <> 'Normal')
                 AS peer_elevated
@@ -112,7 +113,7 @@ export const findSimilarEpisodesTool = defineTool({
         LIMIT 1`,
       [symbol, asOf.toISOString()],
     );
-    const feature = featureResult.rows[0];
+    const feature = featureResult.rows.find((row) => Date.parse(toIso(row.ts)) <= asOf.getTime());
     if (!feature || feature.z === null || feature.vol_15m === null) {
       return {
         symbol,
@@ -185,26 +186,28 @@ export const findSimilarEpisodesTool = defineTool({
       ],
     );
 
-    const analogues = result.rows.map((row) => {
-      const startedAt = toIso(row.started_at);
-      const start = Date.parse(startedAt);
-      const durationMinutes =
-        row.closed_at === null
-          ? 0
-          : Math.max(0, (Date.parse(toIso(row.closed_at)) - start) / MINUTE_MS);
-      return {
-        episodeId: row.episode_id,
-        start: startedAt,
-        distance: round(Number(row.distance), 6),
-        maxTier: row.max_tier,
-        durationMinutes,
-        forwardReturns: {
-          h1: forward(row.close_start, row.close_1h),
-          h4: forward(row.close_start, row.close_4h),
-          h24: forward(row.close_start, row.close_24h),
-        },
-      };
-    });
+    const analogues = result.rows
+      .filter((row) => Date.parse(toIso(row.started_at)) < asOf.getTime())
+      .map((row) => {
+        const startedAt = toIso(row.started_at);
+        const start = Date.parse(startedAt);
+        const durationMinutes =
+          row.closed_at === null
+            ? 0
+            : Math.max(0, (Date.parse(toIso(row.closed_at)) - start) / MINUTE_MS);
+        return {
+          episodeId: row.episode_id,
+          start: startedAt,
+          distance: round(Number(row.distance), 6),
+          maxTier: row.max_tier,
+          durationMinutes,
+          forwardReturns: {
+            h1: forward(row.close_start, row.close_1h),
+            h4: forward(row.close_start, row.close_4h),
+            h24: forward(row.close_start, row.close_24h),
+          },
+        };
+      });
 
     return {
       symbol,

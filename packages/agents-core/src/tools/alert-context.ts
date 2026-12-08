@@ -87,15 +87,15 @@ export const getAlertContextTool = defineTool({
               e.closed_at AS episode_closed_at, e.source AS episode_source
          FROM alerts a
          LEFT JOIN episodes e ON e.alert_id = a.alert_id
-        WHERE a.alert_id = $1
+        WHERE a.alert_id = $1 AND a.ts <= $2
         ORDER BY a.ts DESC
         LIMIT 1`,
-      [alertId],
+      [alertId, ctx.alert.ts],
     );
 
     const row = result.rows[0];
-    if (!row) {
-      throw new Error(`alert ${alertId} is not stored`);
+    if (!row || Date.parse(toIso(row.ts)) > Date.parse(ctx.alert.ts)) {
+      throw new Error(`alert ${alertId} is not stored at or before the alert time`);
     }
 
     return {

@@ -33,10 +33,10 @@ The short-circuit path is `anomaly_investigator -> risk_assessor -> brief report
 
 | Agent | Purpose | Tools |
 |---|---|---|
-| Supervisor | Route selection and one re-check | `get_alert_context`, `get_detector_snapshot` |
+| Supervisor | Route selection and one re-check | `get_alert_context`, `get_detector_snapshot`, `recall_past_investigations` |
 | Anomaly Investigator | Regime break or noise? | `get_vol_stats`, `get_baseline_distribution`, `get_recent_alerts` |
 | Market Analyst | Price, volume, cross-asset context | `get_returns_multi_horizon`, `get_volume_surge`, `get_cross_asset_correlation` |
-| Historical Analogue | Comparable past episodes | `find_similar_episodes` |
+| Historical Analogue | Comparable past episodes | `find_similar_episodes`, `recall_past_investigations` |
 | News Intelligence | Catalysts around the alert time | `grounded_news_search(asset, as_of, window)` |
 | Risk Assessor | Deterministic severity | `risk_score(z, volume_ratio, peer_count, analogue_severity)`, `get_threshold_config` |
 | Reporter | Structured report | none |
@@ -62,13 +62,26 @@ node can degrade instead of discarding the investigation.
 | `get_volume_surge` | `symbol?`, `windowMinutes?` | Current quote volume, trailing mean, ratio and percentile |
 | `get_cross_asset_correlation` | `symbol?`, `windowMinutes?`, `bucketMinutes?` | Correlated peer returns and which peers are elevated |
 | `find_similar_episodes` | `symbol?`, `limit?` | Nearest closed episodes by z/vol/volume/peer state plus descriptive 1h/4h/24h forward returns |
+| `recall_past_investigations` | `symbol?`, `limit?` | Already-persisted investigations whose start **and** persist time precede the alert, with risk level, headline and executive summary |
 | `grounded_news_search` | `asset?`, `asOf?`, `windowHours?` | Dated results inside the window from the configured provider, each marked `untrusted`; `available: false` when no provider is configured |
 | `risk_score` | `z`, `volumeRatio`, `peerCount`, `analogueSeverity?` | Deterministic 0..100 score, band, components and weights |
 | `get_threshold_config` | `proposalLimit?` | Active detector config version and recent proposals |
 
 The specification lists eleven tools. `get_threshold_config` is the twelfth: a
 threshold proposal must name the active config version it would replace, and no
-other tool exposes it (assumption A14).
+other tool exposes it (assumption A14). `recall_past_investigations` is the
+thirteenth, added because the Supervisor and Historical Analogue need prior
+reports as evidence, not only prior price episodes (assumption A16).
+
+Every database-backed tool also filters in code, not only in SQL, so a row
+timestamped after the alert can never reach the output even if a query is
+changed. `risk_score` performs no database read at all.
+
+Tool connections use the SELECT-only role (`DATABASE_READONLY_URL`, created by
+`npm run db:readonly-role`). `createToolDatabase` additionally starts every
+session with `default_transaction_read_only=on` and a Postgres
+`statement_timeout` shorter than the executor timeout, and `verify()` refuses a
+pool that is writable or a superuser (assumption A17).
 
 `grounded_news_search` is opt-in (`agents.news.provider: none` by default). With
 no provider or key it returns `available: false` and a reason; it never invents a

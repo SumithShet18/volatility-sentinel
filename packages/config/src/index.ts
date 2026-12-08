@@ -97,6 +97,8 @@ export const configSchema = z
     }),
     database: z.object({
       url: z.string().min(1),
+      /** Connection string for the SELECT-only role used by agent tools. */
+      readOnlyUrl: z.string().min(1).optional(),
     }),
     agents: z.object({
       primaryProvider: providerSchema,
@@ -125,8 +127,16 @@ export const configSchema = z
         maxResults: z.number().int().positive(),
         windowHours: z.number().int().positive(),
       }),
+      routing: z.object({
+        /** Elevated tier selects the Market Analyst only above this volume ratio. */
+        marketElevatedVolumeRatio: z.number().positive(),
+        /** At or above this many elevated peers the move is treated as systemic. */
+        systemicPeerCount: z.number().int().positive(),
+      }),
       tools: z.object({
         timeoutMs: z.number().int().positive(),
+        /** Postgres statement timeout for tool queries; must stay under timeoutMs. */
+        statementTimeoutMs: z.number().int().positive(),
         defaults: z.object({
           volWindowMinutes: z.number().int().positive(),
           correlationWindowMinutes: z.number().int().positive(),
@@ -300,6 +310,14 @@ export const configSchema = z
         message: 'risk bands must increase: medium < high < critical',
       });
     }
+
+    if (config.agents.tools.statementTimeoutMs >= config.agents.tools.timeoutMs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agents', 'tools', 'statementTimeoutMs'],
+        message: 'statementTimeoutMs must be shorter than the tool timeout',
+      });
+    }
   });
 
 export type AppConfig = z.infer<typeof configSchema>;
@@ -394,6 +412,7 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'DETECTOR_COOLDOWN_MINUTES', ['detector', 'cooldownMinutes'], parseNumber);
 
   setFromEnv(root, env, 'DATABASE_URL', ['database', 'url']);
+  setFromEnv(root, env, 'DATABASE_READONLY_URL', ['database', 'readOnlyUrl']);
 
   setFromEnv(root, env, 'PRIMARY_LLM_PROVIDER', ['agents', 'primaryProvider']);
   setFromEnv(root, env, 'FALLBACK_LLM_PROVIDER', ['agents', 'fallbackProvider']);
@@ -430,6 +449,13 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'NEWS_MAX_RESULTS', ['agents', 'news', 'maxResults'], parseNumber);
   setFromEnv(root, env, 'NEWS_WINDOW_HOURS', ['agents', 'news', 'windowHours'], parseNumber);
   setFromEnv(root, env, 'TOOL_TIMEOUT_MS', ['agents', 'tools', 'timeoutMs'], parseNumber);
+  setFromEnv(
+    root,
+    env,
+    'TOOL_STATEMENT_TIMEOUT_MS',
+    ['agents', 'tools', 'statementTimeoutMs'],
+    parseNumber,
+  );
 
   setFromEnv(root, env, 'GEMINI_API_KEY', ['agents', 'secrets', 'geminiApiKey']);
   setFromEnv(root, env, 'OPENROUTER_API_KEY', ['agents', 'secrets', 'openrouterApiKey']);

@@ -81,7 +81,11 @@ export const getRecentAlertsTool = defineTool({
       [symbol, from.toISOString(), to.toISOString(), limit],
     );
 
-    const alerts = result.rows.map((row) => ({
+    const rows = result.rows.filter(
+      (row) => Date.parse(toIso(row.ts)) <= Date.parse(to.toISOString()),
+    );
+
+    const alerts = rows.map((row) => ({
       alertId: row.alert_id,
       type: row.type,
       tier: row.tier,
@@ -91,7 +95,7 @@ export const getRecentAlertsTool = defineTool({
     }));
 
     const groups = new Map<string, RecentRow[]>();
-    for (const row of result.rows) {
+    for (const row of rows) {
       const key = toIso(row.episode_start);
       const group = groups.get(key);
       if (group) group.push(row);

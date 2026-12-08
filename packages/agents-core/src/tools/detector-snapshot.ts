@@ -92,7 +92,9 @@ export const getDetectorSnapshotTool = defineTool({
       [symbol, asOf],
     );
 
-    const row = result.rows[0];
+    const row = result.rows
+      .filter((candidate) => Date.parse(toIso(candidate.ts)) <= Date.parse(asOf))
+      .sort((a, b) => Date.parse(toIso(b.ts)) - Date.parse(toIso(a.ts)))[0];
     if (!row) {
       return {
         available: false as const,

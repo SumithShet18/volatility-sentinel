@@ -98,6 +98,9 @@ export const toolInvocationSchema = z
     output: z.unknown().optional(),
     outputHash: z.string().min(1),
     latencyMs: nonNegativeNumberSchema,
+    /** Tokens attributed to the model step that selected this tool. */
+    inputTokens: z.number().int().nonnegative().optional(),
+    outputTokens: z.number().int().nonnegative().optional(),
     ok: z.boolean(),
     error: z.string().min(1).optional(),
   })

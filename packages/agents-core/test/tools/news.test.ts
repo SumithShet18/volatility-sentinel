@@ -183,11 +183,15 @@ describe('sanitiseExternalText', () => {
 describe('tool registry', () => {
   it('registers every declared tool exactly once', () => {
     expect(Object.keys(toolRegistry).sort()).toEqual([...toolNames].sort());
-    expect(toolNames).toHaveLength(12);
+    expect(toolNames).toHaveLength(13);
   });
 
   it('gives each agent only the tools section 7.2 assigns it', () => {
-    expect(agentToolNames.supervisor).toEqual(['get_alert_context', 'get_detector_snapshot']);
+    expect(agentToolNames.supervisor).toEqual([
+      'get_alert_context',
+      'get_detector_snapshot',
+      'recall_past_investigations',
+    ]);
     expect(agentToolNames.market_analyst).toEqual([
       'get_returns_multi_horizon',
       'get_volume_surge',
