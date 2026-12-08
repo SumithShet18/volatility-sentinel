@@ -86,11 +86,13 @@ describe('handoff schema', () => {
     expect(handoffSchema.safeParse(validHandoff).success).toBe(true);
   });
 
-  it('rejects self-handoffs and depths above two', () => {
+  it('rejects self-handoffs and depths above three', () => {
     expect(
       handoffSchema.safeParse({ ...validHandoff, toAgent: 'anomaly_investigator' }).success,
     ).toBe(false);
-    expect(handoffSchema.safeParse({ ...validHandoff, depth: 3 }).success).toBe(false);
+    // Depth 3 is stored so a refused request is evidence; execution caps at 2.
+    expect(handoffSchema.safeParse({ ...validHandoff, depth: 3 }).success).toBe(true);
+    expect(handoffSchema.safeParse({ ...validHandoff, depth: 4 }).success).toBe(false);
   });
 });
 

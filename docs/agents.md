@@ -13,21 +13,26 @@
 
 ```text
 START
-  -> supervisor
-  -> parallel specialists (selected by policy)
-       anomaly_investigator
-       market_analyst?
-       historical_analogue?
-       news_intelligence?
-  -> collect_findings
-  -> supervisor_review (at most one re-check)
+  -> supervisor                  (deterministic route + revision-0 plan persisted)
+  -> anomaly_investigator
+       -> short_circuit           (anomaly "not significant", high confidence)
+       -> market_analyst? historical_analogue? news_intelligence?   (parallel)
+  -> collect_findings            (explicit join)
+  -> supervisor_review           (at most one re-check)
+       -> recheck?                (conflicting agent receives the finding)
+       -> handoff?                (one accepted peer delegation, depth <= 2)
   -> risk_assessor
   -> reporter
   -> persist, publish, notify
   -> END
 ```
 
-The short-circuit path is `anomaly_investigator -> risk_assessor -> brief reporter`.
+The short-circuit path is `anomaly_investigator -> short_circuit -> risk_assessor ->
+reporter`. A short circuit writes plan revision 1 before risk runs, so the
+stored plan shows that market, analogue and news were deliberately skipped.
+
+A depth-3 handoff request is stored with `status: 'rejected'` and never runs its
+target; execution stays capped at depth 2.
 
 ## 3. Agents and tools
 
@@ -92,7 +97,11 @@ sources.
 
 ## 4. Routing policy
 
-Computed in code, then unioned with LLM additions. The LLM may add specialists but may not remove mandatory ones.
+Computed in code as a pure, testable policy, then persisted as the Supervisor's
+plan. The stored `Route` distinguishes `mandatory`, `selected` and
+`llmAdditions`; P3.4 leaves `llmAdditions` empty because the policy is the only
+route source. A later Supervisor model may add specialists, but it may never
+remove a mandatory one.
 
 - Always: Anomaly Investigator, Risk Assessor, Reporter.
 - Market Analyst: High tier, or Elevated with volume ratio above the configured threshold.
@@ -116,6 +125,24 @@ Each finding is:
 ```
 
 Agents may read each other's findings through shared typed state. Every node appends a trace entry with start time, duration, status, tool count, tokens and cost.
+
+### 5.1 Plans, traces and checkpoints
+
+The Supervisor writes a zod-validated `AgentPlan` to `agent_plans` **before** the
+first specialist runs (revision 0, `selectedBy: 'policy'`). A short circuit writes
+the single permitted revision 1 (`selectedBy: 'revision'`).
+
+Each specialist node writes an `agent_traces` row built from the model's own
+`generateText` steps, not only from local executor logs. For every tool call the
+row stores the input, the frozen output, a stable `outputHash`, the measured
+latency when the executor recorded it, and the token usage of the step that
+selected the call. A provider-executed call that never reached the local executor
+is still recorded.
+
+Specialists are joined explicitly at `collect_findings` before `risk_assessor`;
+`joinedFindings` records how many findings the join saw. The graph is compiled
+with a checkpointer (Postgres in the service), so a crashed run can resume on the
+same `thread_id` after its last completed node instead of starting over.
 
 ## 6. Guardrails
 

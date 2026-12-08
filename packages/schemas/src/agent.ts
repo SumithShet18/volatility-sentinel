@@ -64,7 +64,7 @@ export type AgentPlan = z.infer<typeof agentPlanSchema>;
 export const handoffStatusSchema = z.enum(['requested', 'accepted', 'completed', 'rejected']);
 export type HandoffStatus = z.infer<typeof handoffStatusSchema>;
 
-/** A bounded peer delegation. Depth is 1..2 and cycles are rejected in code. */
+/** A bounded peer delegation. Execution is capped at depth 2; a depth-3 request is stored as rejected. */
 export const handoffSchema = z
   .object({
     handoffId: z.string().min(1),
@@ -72,7 +72,7 @@ export const handoffSchema = z
     fromAgent: agentIdSchema,
     toAgent: agentIdSchema,
     reason: z.string().min(1),
-    depth: z.number().int().min(1).max(2),
+    depth: z.number().int().min(1).max(3),
     status: handoffStatusSchema,
     createdAt: isoTimestampSchema,
   })

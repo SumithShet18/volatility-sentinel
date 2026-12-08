@@ -6,7 +6,21 @@ import { KafkaContainer, type StartedKafkaContainer } from '@testcontainers/kafk
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '@volsentry/config';
 import { topicPlan } from '@volsentry/messaging';
-import { PostgresUsageStore } from '../../packages/agents-core/src/index.js';
+import type { AgentId } from '@volsentry/schemas';
+import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
+import {
+  PostgresHandoffStore,
+  PostgresPlanStore,
+  PostgresTraceStore,
+  PostgresUsageStore,
+  buildInvestigationGraph,
+  resumeInvestigation,
+  runInvestigation,
+  type AlertSignal,
+  type InvestigationGraphDeps,
+  type SpecialistOutcome,
+  type SpecialistRunner,
+} from '../../packages/agents-core/src/index.js';
 import {
   createToolDatabase,
   executeTool,
@@ -511,5 +525,176 @@ describe('Testcontainers infrastructure', () => {
     }
 
     await dropRole();
+  });
+
+  it('persists plans, model-step traces and handoffs, and resumes on a Postgres checkpointer', async () => {
+    const database = requireValue(pool, 'pool');
+    const host = requireValue(timescale, 'timescale').getHost();
+    const port = requireValue(timescale, 'timescale').getMappedPort(5432);
+    const url = `postgres://volsentry:volsentry_dev@${host}:${port}/volsentry`;
+    const investigationId = 'it-graph-alert-1';
+
+    const saver = PostgresSaver.fromConnString(url);
+    await saver.setup();
+
+    const alert: AlertSignal = {
+      alertId: investigationId,
+      alertType: 'open',
+      symbol: 'BTCUSDT',
+      tier: 'High',
+      ts: '2022-11-09T12:00:00.000Z',
+      episodeStart: '2022-11-09T11:45:00.000Z',
+      z: 6,
+    };
+
+    const finding = (agent: AgentId, confidence = 0.8) => ({
+      agent,
+      summary: `${agent} summary`,
+      confidence,
+      evidence: [{ tool: 'get_vol_stats', claim: 'measured' }],
+      toolCalls: [],
+    });
+
+    const outcome = (agent: AgentId, signal: string, confidence = 0.8): SpecialistOutcome => ({
+      finding: finding(agent, confidence),
+      signal,
+      steps: [
+        {
+          toolCalls: [
+            {
+              toolCallId: `${agent}-call-1`,
+              toolName: 'get_vol_stats',
+              input: { symbol: 'BTCUSDT' },
+              output: { z: 6 },
+            },
+          ],
+          usage: { inputTokens: 10, outputTokens: 5 },
+        },
+      ],
+      usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.0001 },
+      provider: 'gemini',
+      model: 'test-model',
+    });
+
+    const specialist: SpecialistRunner = async (request) => {
+      if (request.agent === 'anomaly_investigator') {
+        return outcome('anomaly_investigator', 'significant', 0.9);
+      }
+      if (request.agent === 'market_analyst') {
+        return outcome('market_analyst', 'not_significant', 0.8);
+      }
+      return outcome(request.agent, 'neutral');
+    };
+
+    const deps: InvestigationGraphDeps = {
+      specialist,
+      plans: new PostgresPlanStore(database),
+      traces: new PostgresTraceStore(database),
+      handoffs: new PostgresHandoffStore(database),
+      routing: { marketElevatedVolumeRatio: 2, systemicPeerCount: 2 },
+      risk: {
+        weights: { z: 0.45, volume: 0.25, peers: 0.2, analogue: 0.1 },
+        bands: { medium: 40, high: 65, critical: 85 },
+        highZ: 5,
+        peerDenominator: 2,
+      },
+      policyVersion: 'integration-test',
+      now: () => new Date('2026-12-08T00:00:00.000Z'),
+      shortCircuitConfidence: 0.75,
+      conflictConfidence: 0.6,
+    };
+
+    const graph = buildInvestigationGraph(deps, saver);
+    try {
+      const state = await runInvestigation(
+        graph,
+        {
+          alert,
+          signals: { volumeRatio: 1, elevatedPeers: 0, newsConfigured: true },
+          trigger: 'alert',
+        },
+        'it-thread-conflict',
+      );
+      expect(state.rechecks).toBe(1);
+
+      const plans = await database.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM agent_plans WHERE investigation_id = $1',
+        [investigationId],
+      );
+      expect(plans.rows[0]?.count).toBe('1');
+
+      const traces = await database.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM agent_traces WHERE investigation_id = $1',
+        [investigationId],
+      );
+      // Four specialists plus the one re-check.
+      expect(traces.rows[0]?.count).toBe('5');
+
+      const traceRow = await database.query<{ name: string; tokens: string; hashed: boolean }>(
+        `SELECT tool_calls->0->>'name' AS name,
+                tool_calls->0->>'inputTokens' AS tokens,
+                (tool_calls->0->>'outputHash') <> '' AS hashed
+           FROM agent_traces
+          WHERE investigation_id = $1
+          LIMIT 1`,
+        [investigationId],
+      );
+      expect(traceRow.rows[0]).toMatchObject({ name: 'get_vol_stats', tokens: '10', hashed: true });
+
+      const handoffs = await database.query<{ status: string; depth: number; to_agent: string }>(
+        'SELECT status, depth, to_agent FROM handoffs WHERE investigation_id = $1',
+        [investigationId],
+      );
+      expect(handoffs.rows).toEqual([
+        { status: 'completed', depth: 1, to_agent: 'market_analyst' },
+      ]);
+
+      // Simulated crash: the Supervisor checkpoint must let a second graph finish.
+      const resumeId = 'it-graph-alert-2';
+      let crash = true;
+      const crashing: SpecialistRunner = async (request) => {
+        if (request.agent === 'anomaly_investigator' && crash) {
+          crash = false;
+          throw new Error('simulated crash');
+        }
+        if (request.agent === 'anomaly_investigator') {
+          return outcome('anomaly_investigator', 'significant');
+        }
+        if (request.agent === 'market_analyst') {
+          return outcome('market_analyst', 'supports');
+        }
+        return outcome(request.agent, 'neutral');
+      };
+      const resumeDeps: InvestigationGraphDeps = { ...deps, specialist: crashing };
+      const resumeGraph = buildInvestigationGraph(resumeDeps, saver);
+      const resumeAlert: AlertSignal = { ...alert, alertId: resumeId };
+
+      await expect(
+        runInvestigation(
+          resumeGraph,
+          {
+            alert: resumeAlert,
+            signals: { volumeRatio: 1, elevatedPeers: 0, newsConfigured: true },
+            trigger: 'alert',
+          },
+          'it-thread-resume',
+        ),
+      ).rejects.toThrow('simulated crash');
+
+      const resumed = await resumeInvestigation(resumeGraph, 'it-thread-resume');
+      expect(resumed.status).toBe('completed');
+      expect(resumed.risk).not.toBeNull();
+
+      const resumePlans = await database.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM agent_plans WHERE investigation_id = $1',
+        [resumeId],
+      );
+      expect(resumePlans.rows[0]?.count).toBe('1');
+
+      await saver.deleteThread('it-thread-conflict');
+      await saver.deleteThread('it-thread-resume');
+    } finally {
+      await saver.end();
+    }
   });
 });

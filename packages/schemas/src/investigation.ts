@@ -110,6 +110,8 @@ export const routeSchema = z
     }
   });
 
+export type Route = z.infer<typeof routeSchema>;
+
 export const traceEntrySchema = z
   .object({
     node: agentIdSchema,

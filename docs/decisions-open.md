@@ -151,6 +151,24 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** Three independent layers (grants, session flag, startup check) mean a single mistake cannot turn a tool into a writer, and a slow query is cancelled by Postgres before the executor's own timeout.
 - **Impact:** `infra/db/migrations/0007_readonly_role.sql`; `apps/sink/src/readonly-role.ts`; `packages/agents-core/src/tools/db.ts`; `packages/config` (`database.readOnlyUrl`, `agents.tools.statementTimeoutMs`).
 
+### A18 - Tool traces come from the model's steps, not the executor log
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7.4 asks for tool calls, inputs, outputs, hashes, latency and tokens, but the executor only sees tools it actually ran.
+- **Assumption:** `agent_traces.tool_calls` is built from the model's own `generateText` step results (`provider.ts` exposes `steps`). The executor log supplies the measured latency and hash when a local execution exists; a call with no executor row still gets a row with its output and a hash computed from that output. Token fields are the usage of the step that selected the call.
+- **Rationale:** A provider-executed tool must not disappear from the audit trail, and the model's step order is the authoritative record of what it chose.
+- **Impact:** `packages/agents-core/src/provider.ts`; `traces.ts`; `graph/graph.ts`; `agent_traces`.
+
+### A19 - A depth-3 handoff is refused but recorded
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7.4 bounds handoff depth, but the evidence of a refused request is useful and the storage constraint previously forbade storing it.
+- **Assumption:** `handoffSchema` and the `handoffs` table accept depth 1..3. Execution still refuses anything above 2: the graph writes the request with `status: 'rejected'` and a reason naming the cap, then continues without running the target. Depth 1..2 handoffs are recorded as `completed` after the target runs.
+- **Rationale:** Silently dropping a refused handoff hides a model failure; storing it keeps the audit complete without allowing unbounded delegation.
+- **Impact:** `packages/schemas/src/agent.ts`; `infra/db/migrations/0008_handoff_depth.sql`; `graph/graph.ts`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

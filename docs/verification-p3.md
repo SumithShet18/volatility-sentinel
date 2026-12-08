@@ -304,3 +304,79 @@ by missing grants, that `pg_sleep` is cancelled by `statement_timeout`, and that
 
 No P3.0-P3.2 deliverable was found missing. Parquet export under `data/` is
 deferred to P4 by assumption A11 and is not claimed here.
+
+## P3.4 - Supervisor graph, plans, traces, joins, checkpoints
+
+### What changed
+
+- **Graph.** `packages/agents-core/src/graph/graph.ts` compiles a LangGraph
+  `StateGraph` with nodes `supervisor`, `anomaly_investigator`,
+  `market_analyst`, `historical_analogue`, `news_intelligence`,
+  `short_circuit`, `collect_findings`, `supervisor_review`, `recheck`,
+  `handoff`, `risk_assessor` and `reporter`. `runInvestigation` and
+  `resumeInvestigation` are the only entry points.
+- **Plan before specialists.** `supervisor` validates the route, builds an
+  `AgentPlan` with zod, and writes it through `PlanStore` at revision 0 before
+  any specialist node runs. A short circuit writes the single permitted
+  revision 1 with `selectedBy: 'revision'`.
+- **Routing policy.** `graph/routing.ts` holds `selectRoute`,
+  `shortCircuitRoute` and `buildPlan` as pure functions over
+  `agents.routing`. The stored `Route` separates mandatory, selected and model
+  additions; P3.4 leaves model additions empty.
+- **Model-step traces.** `traces.ts` turns each `InvocationStep` from the
+  model into an `agent_traces` row containing the tool input, output,
+  `outputHash`, latency when the executor measured it, and the step's token
+  usage. `graph/specialists.ts` produces a `SpecialistRunner` that binds the
+  agent's tools and keeps the provider's steps, so a call the provider executed
+  without the local executor is still recorded.
+- **Explicit join.** Both branches converge on `collect_findings`, which
+  records `joinedFindings` before `supervisor_review` and `risk_assessor`.
+- **Re-check and handoffs.** A confidence conflict triggers at most one
+  re-check, recorded as a `handoff` with `status: 'completed'` and depth 1. A
+  depth-3 request is persisted with `status: 'rejected'` and never runs;
+  execution stays capped at 2. Migration `0008_handoff_depth.sql` widens the
+  stored depth range to 1..3 so the refusal is evidence.
+- **Checkpointer.** The graph accepts any LangGraph checkpointer. The service
+  passes a `PostgresSaver`; the integration suite proves a crash after the
+  Supervisor checkpoint resumes on the same `thread_id` and does not duplicate
+  the plan.
+- **Stores.** `graph/stores.ts` provides in-memory and Postgres implementations
+  of `PlanStore`, `TraceStore` and `HandoffStore`; `PostgresUsageStore` keeps
+  the cost ledger unchanged.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npm run test:coverage
+Test Files  27 passed (27)
+     Tests  252 passed (252)
+Statements : 90.93% (1144/1258)
+Branches   : 77.48% (640/826)
+Functions  : 88.23% (255/289)
+Lines      : 92.49% (1072/1159)
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  6 passed (6)
+```
+
+`packages/agents-core/test/graph/graph.test.ts` covers the six required
+scenarios and asserts plan, route and handoff records each time:
+
+| Scenario | Assertion |
+|---|---|
+| Short circuit | anomaly alone -> risk; plan revision 1 skips market/analogue/news |
+| High single-asset with news | anomaly + market + analogue + news run in parallel; four findings joined |
+| High systemic without news | anomaly + market + analogue run; news skipped |
+| News unconfigured | news tool returns `available: false`, no news node |
+| Conflict | exactly one re-check handoff, then risk |
+| Handoff depth 3 | request stored `rejected`, target never runs |
+
+`packages/agents-core/test/graph/routing.test.ts` unit-tests the policy, and
+`test/graph/specialists.test.ts` proves the model-step trace mapping and the
+structured-answer to handoff conversion. The Postgres store and checkpointer
+cases live in `test/integration/infra.test.ts` and assert one `agent_plans`
+row, five `agent_traces` rows (four specialists plus one re-check) with hashed
+tool calls, and the completed re-check handoff.
