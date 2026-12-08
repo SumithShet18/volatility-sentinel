@@ -380,3 +380,62 @@ structured-answer to handoff conversion. The Postgres store and checkpointer
 cases live in `test/integration/infra.test.ts` and assert one `agent_plans`
 row, five `agent_traces` rows (four specialists plus one re-check) with hashed
 tool calls, and the completed re-check handoff.
+
+## P3.5 - Guardrails
+
+### What changed
+
+- **Schema retry and fallback.** `graph/specialists.ts` parses every model
+  answer with zod. A validation failure is retried once with the validation
+  issues in the prompt. A second failure throws `StructuredOutputError`; the
+  graph catches it and substitutes a deterministic finding marked `degraded`,
+  so one bad response never fails the investigation.
+- **Groundedness.** `guardrails.ts` extracts numeric claims (dates excluded),
+  compares them with the numbers in the specialist's own tool outputs inside
+  `agents.guardrails.groundednessTolerance`, and treats percentages as
+  fractions. An ungrounded summary is replaced by a deterministic finding and
+  flagged `ungrounded_numbers:<agent>`. The report draft records the score,
+  checked count and ungrounded tokens.
+- **Citations.** `checkCitations` accepts only URLs found in
+  `grounded_news_search` metadata. A rejected citation sets
+  `citation_rejected` and is never copied into the report.
+- **Risk adjustment.** `risk_assessor` starts from the deterministic score and
+  accepts an optional injected adjustment only when it is an integer inside
+  `agents.guardrails.maxRiskAdjustment` and carries a non-empty justification.
+  Otherwise the adjustment stays 0 and the run is flagged
+  `risk_adjustment_rejected`. The schema enforces
+  `score = clamp(deterministic + adjustment, 0, 100)` and `|adjustment| <= 15`.
+- **Prompt injection.** Findings passed between agents and news snippets are
+  wrapped in `<untrusted_data>` delimiters; a closing delimiter in external text
+  is neutralised. Tool bindings stay read-only.
+- **No trading advice.** `packages/schemas/src/advice.ts` rejects buy/sell,
+  long/short, price-target and stop language. The specialist answer schema, the
+  graph guard and the persisted report schema all apply it.
+- **Config.** `agents.guardrails.{groundednessTolerance,maxRiskAdjustment}` were
+  added to `config/default.yaml` and validated by `packages/config`.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npx vitest run
+Test Files  28 passed (28)
+     Tests  270 passed (270)
+npm run test:coverage
+Statements : 90.51% (1317/1455)
+Branches   : 77.66% (737/949)
+Functions  : 88.14% (290/329)
+Lines      : 92.24% (1225/1328)
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  6 passed (6)
+```
+
+`packages/agents-core/test/guardrails.test.ts` covers number extraction,
+tolerance, percentage-as-fraction, ungrounded rejection, citation acceptance and
+rejection, delimiter escaping, and risk-adjustment bounds.
+`packages/agents-core/test/graph/graph.test.ts` adds graph-level cases for a
+thrown specialist, an ungrounded summary, trading advice, a fabricated
+citation, an accepted adjustment and a rejected out-of-range adjustment.

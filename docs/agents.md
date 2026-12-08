@@ -148,14 +148,30 @@ same `thread_id` after its last completed node instead of starting over.
 
 | Guardrail | Behaviour |
 |---|---|
-| Schema validation | zod parse; one retry with the validation error; then a deterministic template marked `degraded` |
-| Groundedness | Every number in agent text must appear in that agent's tool outputs within tolerance; the report stores the score |
-| Citation check | Sources are accepted only from the grounded search metadata |
-| Risk score | `clamp(deterministic + adjustment, 0, 100)`, `abs(adjustment) <= 15`, justification required |
+| Schema validation | zod parse; one retry with the validation error in the prompt; then a deterministic degraded finding. A failed node never fails the run. |
+| Groundedness | Every number in agent text must appear in that agent's tool outputs within `agents.guardrails.groundednessTolerance`; ungrounded text is replaced and recorded in the report's groundedness score |
+| Citation check | Sources are accepted only when their URL appears in `grounded_news_search` metadata |
+| Risk score | `clamp(deterministic + adjustment, 0, 100)`, `abs(adjustment) <= agents.guardrails.maxRiskAdjustment` (schema max 15), non-empty justification required |
 | Budgets | Max calls, max tokens, 30 s per node, 120 s total, daily USD cap; exceeding a budget triggers degraded mode |
-| Prompt injection | External text is quoted in a delimited untrusted block; tools cannot mutate state |
-| No trading advice | The report schema has no advice field and a lint rejects buy/sell language |
+| Prompt injection | News snippets and findings are passed inside `<untrusted_data>` delimiters, a closing delimiter is neutralised, and tools cannot mutate state |
+| No trading advice | `findTradingAdvice` in `packages/schemas` rejects buy/sell, long/short, target and stop language in agent summaries and report prose |
 | Threshold proposals | Stored with rationale and evidence; applying one is an explicit admin action that writes a new config version |
+
+### 6.1 Where each guardrail runs
+
+- `packages/agents-core/src/graph/specialists.ts` owns the single schema retry and
+  keeps the provider's steps.
+- `packages/agents-core/src/graph/graph.ts` runs groundedness, citation, advice
+  and risk bounds after every specialist outcome. A rejected outcome becomes a
+  deterministic degraded finding with an explicit flag such as
+  `ungrounded_numbers:anomaly_investigator`, `citation_rejected` or
+  `risk_adjustment_rejected`.
+- `packages/agents-core/src/guardrails.ts` holds the pure checkers; they are
+  unit-tested without a database or a model.
+- The report schema in `packages/schemas` re-applies the advice rule, so a
+  persisted report cannot contain trading advice even if it bypasses the graph.
+- Every database tool remains a read-only query on the SELECT-only role; no
+  agent tool can change system state.
 
 ## 7. Outputs
 

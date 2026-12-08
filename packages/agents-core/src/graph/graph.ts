@@ -1,14 +1,24 @@
 import { END, START, StateGraph, type BaseCheckpointSaver } from '@langchain/langgraph';
 import {
   handoffSchema,
-  riskAssessmentSchema,
   type AgentId,
   type AgentPlan,
+  type AgentTraceStatus,
   type Finding,
   type Handoff,
   type RiskAssessment,
 } from '@volsentry/schemas';
 import { buildAgentTrace, type TokenTotals } from '../traces.js';
+import {
+  buildRiskAssessment,
+  checkCitations,
+  checkGroundedness,
+  hasTradingAdvice,
+  newsSourcesFromInvocations,
+  parseRiskAdjustment,
+  toolNumbers,
+  validateRiskAdjustment,
+} from '../guardrails.js';
 import { scoreRisk } from '../tools/risk.js';
 import { AGENT_ORDER, buildPlan, selectRoute, shortCircuitRoute } from './routing.js';
 import { InvestigationState, type InvestigationStateType, type ReportDraft } from './state.js';
@@ -44,6 +54,36 @@ function isSpecialist(agent: AgentId): boolean {
   return SPECIALISTS.includes(agent);
 }
 
+const DEGRADED_SUMMARIES: Record<AgentId, string> = {
+  supervisor: 'The supervisor step is degraded; the deterministic route is in use.',
+  anomaly_investigator:
+    'The anomaly review is degraded; no numeric claim is reported from this node.',
+  market_analyst: 'The market review is degraded; no numeric claim is reported from this node.',
+  historical_analogue:
+    'The historical review is degraded; no analogue claim is reported from this node.',
+  news_intelligence: 'The news review is degraded; no catalyst claim is reported from this node.',
+  risk_assessor: 'The risk assessor is degraded; the deterministic score is used.',
+  verifier: 'The verifier is degraded; the draft was not independently checked.',
+  reporter: 'The report is degraded; only deterministic text is included.',
+};
+
+/** A deterministic finding used when a model output fails a guardrail. */
+function fallbackOutcome(agent: AgentId, reason: string): SpecialistOutcome {
+  return {
+    finding: {
+      agent,
+      summary: DEGRADED_SUMMARIES[agent],
+      confidence: 0.5,
+      evidence: [],
+      toolCalls: [],
+    },
+    signal: 'neutral',
+    status: 'degraded',
+    degraded: true,
+    error: reason,
+  };
+}
+
 /**
  * Builds the LangGraph investigation graph. Every dependency is injected so
  * tests can supply deterministic specialists and in-memory stores, while the
@@ -64,18 +104,67 @@ export function buildInvestigationGraph(
     reason?: string,
   ): Promise<{ outcome: SpecialistOutcome; update: Update }> {
     const started = now().getTime();
-    const outcome = await deps.specialist({
-      agent,
-      alert: state.alert,
-      signals: state.signals,
-      findings: state.findings,
-      ...(reason === undefined ? {} : { reason }),
-    });
-    const durationMs = Math.max(0, now().getTime() - started);
-    const status =
-      outcome.status ?? (outcome.error ? 'failed' : outcome.degraded ? 'degraded' : 'completed');
+    let outcome: SpecialistOutcome;
+    let failure: string | undefined;
+    try {
+      outcome = await deps.specialist({
+        agent,
+        alert: state.alert,
+        signals: state.signals,
+        findings: state.findings,
+        ...(reason === undefined ? {} : { reason }),
+      });
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+      outcome = fallbackOutcome(agent, `specialist failed: ${failure}`);
+    }
 
-    const usage: TokenTotals | undefined = outcome.usage;
+    const original = outcome;
+    const steps = original.steps ?? [];
+    const executions = original.executions ?? [];
+    const flags: string[] = [];
+    let finding = outcome.finding;
+    let signal = outcome.signal;
+    let degraded = outcome.degraded ?? false;
+    let error = outcome.error;
+    let status: AgentTraceStatus =
+      outcome.status ?? (outcome.error ? 'failed' : outcome.degraded ? 'degraded' : 'completed');
+    let checked = 0;
+    let ungrounded: string[] = [];
+    let handoffRequests = outcome.handoffs ?? [];
+
+    if (failure === undefined) {
+      const grounding = checkGroundedness(finding.summary, toolNumbers(steps, executions), {
+        tolerance: deps.guardrails.groundednessTolerance,
+      });
+      checked = grounding.checkedNumbers;
+      ungrounded = grounding.ungroundedNumbers;
+      const advice = hasTradingAdvice(finding.summary);
+
+      if (ungrounded.length > 0 || advice) {
+        const reason = advice
+          ? `${agent} summary contained trading advice`
+          : `${agent} summary contained ungrounded numbers: ${ungrounded.join(', ')}`;
+        outcome = fallbackOutcome(agent, reason);
+        finding = outcome.finding;
+        signal = 'neutral';
+        degraded = true;
+        status = 'degraded';
+        error = reason;
+        handoffRequests = [];
+        flags.push(advice ? `${agent}_trading_advice` : `ungrounded_numbers:${agent}`);
+      }
+    }
+
+    const citations = checkCitations(
+      outcome.sources ?? [],
+      newsSourcesFromInvocations(steps, executions),
+    );
+    if (citations.rejected.length > 0) flags.push('citation_rejected');
+    if (degraded) flags.push(`${agent}_degraded`);
+
+    const durationMs = Math.max(0, now().getTime() - started);
+    const usage: TokenTotals | undefined = original.usage;
     const trace = buildAgentTrace({
       traceId: newId(),
       investigationId: state.alert.alertId,
@@ -84,24 +173,27 @@ export function buildInvestigationGraph(
       startedAt: new Date(started).toISOString(),
       durationMs,
       status,
-      steps: outcome.steps ?? [],
-      executions: outcome.executions ?? [],
+      steps,
+      executions,
       ...(usage === undefined ? {} : { usage }),
-      ...(outcome.provider === undefined ? {} : { provider: outcome.provider }),
-      ...(outcome.model === undefined ? {} : { model: outcome.model }),
-      degraded: outcome.degraded ?? false,
-      ...(outcome.error === undefined ? {} : { error: outcome.error }),
+      ...(original.provider === undefined ? {} : { provider: original.provider }),
+      ...(original.model === undefined ? {} : { model: original.model }),
+      degraded,
+      ...(error === undefined ? {} : { error }),
     });
     await deps.traces.save(trace);
 
     const update: Update = {
-      findings: [outcome.finding],
+      findings: [finding],
       executed: [agent],
-      ...(outcome.signal === undefined ? {} : { specialistSignals: { [agent]: outcome.signal } }),
-      ...(outcome.degraded ? { degradedFlags: [`${agent}_degraded`] } : {}),
+      ...(signal === undefined ? {} : { specialistSignals: { [agent]: signal } }),
+      ...(flags.length > 0 ? { degradedFlags: flags } : {}),
+      groundednessChecked: checked,
+      ...(ungrounded.length > 0 ? { ungroundedNumbers: ungrounded } : {}),
+      ...(citations.accepted.length > 0 ? { sources: citations.accepted } : {}),
     };
 
-    const handoff = processHandoffs(state, agent, outcome.handoffs ?? []);
+    const handoff = processHandoffs(state, agent, handoffRequests);
     if (handoff.rejected.length > 0) {
       for (const rejected of handoff.rejected) {
         await deps.handoffs.save(rejected.handoff);
@@ -317,26 +409,65 @@ export function buildInvestigationGraph(
       },
       deps.risk,
     );
-    const assessment: RiskAssessment = riskAssessmentSchema.parse({
-      level: scored.level,
-      score: scored.score,
-      deterministic: scored.score,
-      adjustment: 0,
-      justification:
-        `Deterministic score ${scored.score}/100 from z=${state.alert.z ?? 'missing'}, ` +
-        `volume ratio ${state.signals.volumeRatio} and ${state.signals.elevatedPeers} elevated peers.`,
-    });
-    return { risk: assessment };
+    const deterministicJustification =
+      `Deterministic score ${scored.score}/100 from z=${state.alert.z ?? 'missing'}, ` +
+      `volume ratio ${state.signals.volumeRatio} and ${state.signals.elevatedPeers} elevated peers.`;
+
+    let adjustment = 0;
+    let justification = deterministicJustification;
+    const flags: string[] = [];
+
+    if (deps.riskAdjuster !== undefined) {
+      try {
+        const candidate = parseRiskAdjustment(
+          await deps.riskAdjuster({
+            alert: state.alert,
+            signals: state.signals,
+            deterministic: scored,
+            findings: state.findings,
+          }),
+        );
+        const validated =
+          candidate === undefined
+            ? undefined
+            : validateRiskAdjustment(candidate, deps.guardrails.maxRiskAdjustment);
+        if (validated === undefined) throw new Error('risk adjustment rejected by guardrail');
+        adjustment = validated.adjustment;
+        justification = validated.justification;
+      } catch {
+        flags.push('risk_adjustment_rejected');
+      }
+    }
+
+    const assessment: RiskAssessment = buildRiskAssessment(scored, adjustment, justification);
+    return {
+      risk: assessment,
+      ...(flags.length > 0 ? { degradedFlags: flags } : {}),
+    };
   };
 
   const reporter = async (state: State): Promise<Update> => {
     const agents = new Set(state.findings.map((finding) => finding.agent));
+    const checked = state.groundednessChecked;
+    const ungrounded = state.ungroundedNumbers;
+    const score =
+      checked === 0
+        ? ungrounded.length === 0
+          ? 1
+          : 0
+        : Math.max(0, Math.min(1, (checked - ungrounded.length) / checked));
     const draft: ReportDraft = {
       headline: `${state.alert.symbol} ${state.alert.tier} volatility at ${state.alert.ts}`,
       executiveSummary:
         `${agents.size} specialist${agents.size === 1 ? '' : 's'} reviewed the move; ` +
         `deterministic risk ${state.risk?.level ?? 'unknown'} (${state.risk?.score ?? 0}/100).`,
       agentCount: agents.size,
+      groundedness: {
+        score,
+        checkedNumbers: checked,
+        ungroundedNumbers: ungrounded,
+      },
+      sources: state.sources,
     };
     return { draft, status: state.degradedFlags.length > 0 ? 'degraded' : 'completed' };
   };

@@ -598,6 +598,7 @@ describe('Testcontainers infrastructure', () => {
         highZ: 5,
         peerDenominator: 2,
       },
+      guardrails: { groundednessTolerance: 0.01, maxRiskAdjustment: 15 },
       policyVersion: 'integration-test',
       now: () => new Date('2026-12-08T00:00:00.000Z'),
       shortCircuitConfidence: 0.75,
@@ -653,10 +654,6 @@ describe('Testcontainers infrastructure', () => {
       const resumeId = 'it-graph-alert-2';
       let crash = true;
       const crashing: SpecialistRunner = async (request) => {
-        if (request.agent === 'anomaly_investigator' && crash) {
-          crash = false;
-          throw new Error('simulated crash');
-        }
         if (request.agent === 'anomaly_investigator') {
           return outcome('anomaly_investigator', 'significant');
         }
@@ -665,7 +662,20 @@ describe('Testcontainers infrastructure', () => {
         }
         return outcome(request.agent, 'neutral');
       };
-      const resumeDeps: InvestigationGraphDeps = { ...deps, specialist: crashing };
+      const resumeDeps: InvestigationGraphDeps = {
+        ...deps,
+        specialist: crashing,
+        // Crash after the node ran but before its trace was stored.
+        traces: {
+          async save(trace) {
+            if (crash) {
+              crash = false;
+              throw new Error('simulated crash');
+            }
+            await deps.traces.save(trace);
+          },
+        },
+      };
       const resumeGraph = buildInvestigationGraph(resumeDeps, saver);
       const resumeAlert: AlertSignal = { ...alert, alertId: resumeId };
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoTimestampSchema, symbolSchema, urlSchema } from '@volsentry/schemas';
+import { quoteUntrusted } from '../guardrails.js';
 import { defineTool, ToolExecutionError } from './types.js';
 
 const inputSchema = z
@@ -156,7 +157,7 @@ export const groundedNewsSearchTool = defineTool({
     for (const item of parsed.data.results ?? []) {
       const title = item.title ? sanitiseExternalText(item.title, 200) : '';
       const url = item.url ?? '';
-      const snippet = item.content ? sanitiseExternalText(item.content) : '';
+      const snippet = item.content ? quoteUntrusted(sanitiseExternalText(item.content)) : '';
       const publishedMs = item.published_date ? Date.parse(item.published_date) : Number.NaN;
 
       if (

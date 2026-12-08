@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { agentIdSchema } from './agent.js';
+import { findTradingAdvice } from './advice.js';
 import { isoTimestampSchema, nonNegativeNumberSchema, urlSchema } from './common.js';
 import { thresholdProposalSchema } from './threshold.js';
 
@@ -82,6 +83,8 @@ export const newsSourceSchema = z
   })
   .strict();
 
+export type NewsSource = z.infer<typeof newsSourceSchema>;
+
 export const routeSchema = z
   .object({
     mandatory: z.array(agentIdSchema),
@@ -132,6 +135,8 @@ export const groundednessSchema = z
   })
   .strict();
 
+export type Groundedness = z.infer<typeof groundednessSchema>;
+
 export const investigationReportSchema = z
   .object({
     schemaVersion: z.literal('1.0'),
@@ -160,6 +165,28 @@ export const investigationReportSchema = z
       .strict(),
     durationMs: nonNegativeNumberSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((report, ctx) => {
+    const fields: Array<[string, string]> = [
+      ['headline', report.headline],
+      ['executiveSummary', report.executiveSummary],
+      ...report.recommendedActions.map(
+        (action, index) => [`recommendedActions.${index}`, action] as [string, string],
+      ),
+      ...report.findings.map(
+        (finding, index) => [`findings.${index}.summary`, finding.summary] as [string, string],
+      ),
+    ];
+    for (const [path, value] of fields) {
+      const advice = findTradingAdvice(value);
+      if (advice.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: path.split('.'),
+          message: `trading advice is not allowed (matched "${advice[0]}")`,
+        });
+      }
+    }
+  });
 
 export type InvestigationReport = z.infer<typeof investigationReportSchema>;

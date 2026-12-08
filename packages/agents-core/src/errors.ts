@@ -35,3 +35,17 @@ export class AllProvidersFailedError extends Error {
     this.name = 'AllProvidersFailedError';
   }
 }
+
+/** Raised after a validation retry still produced an invalid structured answer. */
+export class StructuredOutputError extends Error {
+  constructor(
+    public readonly node: string,
+    public readonly attempts: number,
+    public readonly validationError: string,
+  ) {
+    super(
+      `${node} returned invalid structured output after ${attempts} attempts: ${validationError}`,
+    );
+    this.name = 'StructuredOutputError';
+  }
+}

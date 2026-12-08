@@ -118,6 +118,14 @@ agents:
     # Two or more elevated peers (BTC/ETH/SOL) means the move is systemic, so the
     # News agent is not asked to explain it as a single-asset catalyst.
     systemicPeerCount: 2
+  guardrails:
+    # Relative tolerance for matching a claimed number to the numbers in tool
+    # output. 0.01 accepts a 1% difference; percentages are also compared as
+    # fractions.
+    groundednessTolerance: 0.01
+    # The LLM may move the deterministic risk score by at most this many points
+    # and must supply a written justification. The report schema caps it at 15.
+    maxRiskAdjustment: 15
   tools:
     timeoutMs: 10000
     # Postgres cancels a tool query before the executor's own timeout fires.

@@ -4,5 +4,6 @@ export * from './volatility.js';
 export * from './alert.js';
 export * from './threshold.js';
 export * from './agent.js';
+export * from './advice.js';
 export * from './investigation.js';
 export * from './dlq.js';

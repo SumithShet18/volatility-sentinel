@@ -3,7 +3,9 @@ import type {
   AgentId,
   AgentPlan,
   Finding,
+  Groundedness,
   Handoff,
+  NewsSource,
   RiskAssessment,
   Route,
 } from '@volsentry/schemas';
@@ -16,6 +18,8 @@ export interface ReportDraft {
   headline: string;
   executiveSummary: string;
   agentCount: number;
+  groundedness: Groundedness;
+  sources: NewsSource[];
 }
 
 /** Last-write-wins for scalars, with an explicit default for resume. */
@@ -34,6 +38,11 @@ function union<T>() {
     reducer: (prev: T[], next: T[]): T[] => Array.from(new Set([...prev, ...next])),
     default: (): T[] => [],
   };
+}
+
+/** Add counts from parallel branches. */
+function sum() {
+  return { reducer: (prev: number, next: number): number => prev + next, default: (): number => 0 };
 }
 
 /**
@@ -58,6 +67,12 @@ export const InvestigationState = Annotation.Root({
   pendingHandoff: Annotation<HandoffRequest | null>(replace<HandoffRequest | null>(() => null)),
   /** Findings present at the explicit join, recorded as evidence the join ran. */
   joinedFindings: Annotation<number>(replace<number>(() => 0)),
+  /** Citations accepted from grounded search metadata. */
+  sources: Annotation<NewsSource[]>(concat<NewsSource>()),
+  /** Total numeric claims checked across accepted agent text. */
+  groundednessChecked: Annotation<number>(sum()),
+  /** Numeric claims that could not be matched to tool output. */
+  ungroundedNumbers: Annotation<string[]>(union<string>()),
   risk: Annotation<RiskAssessment | null>(replace<RiskAssessment | null>(() => null)),
   draft: Annotation<ReportDraft | null>(replace<ReportDraft | null>(() => null)),
   degradedFlags: Annotation<string[]>(union<string>()),

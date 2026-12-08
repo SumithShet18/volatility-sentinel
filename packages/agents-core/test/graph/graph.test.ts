@@ -117,6 +117,7 @@ function harness(
       handoffs,
       routing,
       risk,
+      guardrails: { groundednessTolerance: 0.01, maxRiskAdjustment: 15 },
       policyVersion: 'routing-test',
       now: () => new Date('2026-12-08T00:00:00.000Z'),
       newId: (() => {
@@ -331,6 +332,183 @@ describe('investigation graph', () => {
     expect(h.plans.plans).toHaveLength(1);
   });
 
+  it('turns a failed specialist into a degraded finding instead of failing the run', async () => {
+    const h = harness({
+      anomaly_investigator: () => {
+        throw new Error('malformed JSON from provider');
+      },
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-degraded',
+    );
+
+    expect(state.status).toBe('degraded');
+    expect(state.degradedFlags).toContain('anomaly_investigator_degraded');
+    expect(
+      state.findings.find((entry) => entry.agent === 'anomaly_investigator')?.summary,
+    ).toContain('degraded');
+    expect(state.risk).not.toBeNull();
+    expect(state.draft?.groundedness.score).toBe(1);
+  });
+
+  it('rejects an ungrounded number and records it in the report draft', async () => {
+    const bad = outcome('anomaly_investigator', { signal: 'significant' });
+    bad.finding.summary = 'Volume is 99% above the baseline.';
+
+    const h = harness({
+      anomaly_investigator: () => bad,
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-ungrounded',
+    );
+
+    expect(state.degradedFlags).toContain('ungrounded_numbers:anomaly_investigator');
+    expect(state.ungroundedNumbers).toContain('99%');
+    expect(state.draft?.groundedness.score).toBeLessThan(1);
+    expect(state.draft?.groundedness.ungroundedNumbers).toContain('99%');
+  });
+
+  it('rejects trading advice in agent text', async () => {
+    const bad = outcome('anomaly_investigator', { signal: 'significant' });
+    bad.finding.summary = 'You should buy BTC before the breakout.';
+
+    const h = harness({
+      anomaly_investigator: () => bad,
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-advice',
+    );
+
+    expect(state.degradedFlags).toContain('anomaly_investigator_trading_advice');
+    expect(state.findings.map((entry) => entry.summary).join(' ')).not.toMatch(/\bbuy\b/i);
+  });
+
+  it('accepts only citations that came from the grounded search tool', async () => {
+    const grounded = outcome('news_intelligence', { signal: 'catalyst' });
+    grounded.steps = [
+      {
+        toolCalls: [
+          {
+            toolCallId: 'news-1',
+            toolName: 'grounded_news_search',
+            input: { asset: 'BTCUSDT' },
+            output: {
+              available: true,
+              sources: [
+                {
+                  title: 'Exchange halts withdrawals',
+                  url: 'https://news.example.com/exchange-halt',
+                  publishedAt: '2022-11-09T10:00:00.000Z',
+                },
+              ],
+            },
+          },
+        ],
+        usage: { inputTokens: 10, outputTokens: 5 },
+      },
+    ];
+    grounded.sources = [
+      {
+        title: 'Exchange halts withdrawals',
+        url: 'https://news.example.com/exchange-halt',
+        publishedAt: '2022-11-09T10:00:00.000Z',
+      },
+      { title: 'Invented', url: 'https://invented.example.com/story' },
+    ];
+
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: () => grounded,
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-citations',
+    );
+
+    expect(state.degradedFlags).toContain('citation_rejected');
+    expect(state.sources).toEqual([
+      {
+        title: 'Exchange halts withdrawals',
+        url: 'https://news.example.com/exchange-halt',
+        publishedAt: '2022-11-09T10:00:00.000Z',
+      },
+    ]);
+    expect(state.draft?.sources).toEqual(state.sources);
+  });
+
+  it('applies a bounded, justified risk adjustment', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    const baseline = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-base',
+    );
+    const deterministic = baseline.risk?.score ?? 0;
+
+    const adjusted = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAdjuster: async () => ({ adjustment: 10, justification: 'Thin liquidity' }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-adjusted',
+    );
+
+    expect(adjusted.risk?.deterministic).toBe(deterministic);
+    expect(adjusted.risk?.adjustment).toBe(10);
+    expect(adjusted.risk?.score).toBe(Math.min(100, deterministic + 10));
+    expect(adjusted.risk?.justification).toBe('Thin liquidity');
+  });
+
+  it('rejects an out-of-range risk adjustment and keeps the deterministic score', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAdjuster: async () => ({ adjustment: 30, justification: 'Too much' }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-rejected',
+    );
+
+    expect(state.degradedFlags).toContain('risk_adjustment_rejected');
+    expect(state.risk?.adjustment).toBe(0);
+    expect(state.risk?.score).toBe(state.risk?.deterministic);
+  });
+
   it('resumes from a checkpoint after a simulated crash mid-run', async () => {
     const saver = new MemorySaver();
     const calls: AgentId[] = [];
@@ -338,10 +516,6 @@ describe('investigation graph', () => {
 
     const specialist: SpecialistRunner = async (request) => {
       calls.push(request.agent);
-      if (request.agent === 'anomaly_investigator' && crash) {
-        crash = false;
-        throw new Error('simulated crash');
-      }
       if (request.agent === 'anomaly_investigator') {
         return outcome('anomaly_investigator', { signal: 'significant' });
       }
@@ -355,7 +529,22 @@ describe('investigation graph', () => {
     };
 
     const base = harness({});
-    const deps: InvestigationGraphDeps = { ...base.deps, specialist };
+    const traces = new MemoryTraceStore();
+    const deps: InvestigationGraphDeps = {
+      ...base.deps,
+      specialist,
+      // Crash after the node ran but before its trace was stored; the
+      // Supervisor checkpoint must survive and the node must re-run.
+      traces: {
+        async save(trace) {
+          if (crash) {
+            crash = false;
+            throw new Error('simulated crash');
+          }
+          await traces.save(trace);
+        },
+      },
+    };
     const graph = buildInvestigationGraph(deps, saver);
     const input = { alert: alert(), signals: signals(), trigger: 'alert' as const };
 

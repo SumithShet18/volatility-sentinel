@@ -133,6 +133,12 @@ export const configSchema = z
         /** At or above this many elevated peers the move is treated as systemic. */
         systemicPeerCount: z.number().int().positive(),
       }),
+      guardrails: z.object({
+        /** Relative tolerance for matching a claimed number to tool output. */
+        groundednessTolerance: z.number().nonnegative().max(1),
+        /** Absolute cap on the LLM risk adjustment; the schema never allows >15. */
+        maxRiskAdjustment: z.number().int().min(0).max(15),
+      }),
       tools: z.object({
         timeoutMs: z.number().int().positive(),
         /** Postgres statement timeout for tool queries; must stay under timeoutMs. */

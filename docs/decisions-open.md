@@ -169,6 +169,15 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** Silently dropping a refused handoff hides a model failure; storing it keeps the audit complete without allowing unbounded delegation.
 - **Impact:** `packages/schemas/src/agent.ts`; `infra/db/migrations/0008_handoff_depth.sql`; `graph/graph.ts`.
 
+### A20 - Groundedness tolerance is relative; a failed node degrades
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7.5 says numbers must appear "within tolerance" but gives no unit, and says an ungrounded node fails.
+- **Assumption:** `agents.guardrails.groundednessTolerance` is a relative fraction (default 0.01 = 1%). Percentages are also compared as fractions, and date-like strings are ignored. A failed groundedness, citation or advice check does not abort the graph: it replaces that node's finding with a deterministic degraded finding and records an explicit flag, preserving the requirement that one bad response never fails the investigation.
+- **Rationale:** A relative tolerance survives differences in scale between z-scores, ratios and percentages, and a degraded report is more useful than a lost alert.
+- **Impact:** `packages/agents-core/src/guardrails.ts`; `graph/graph.ts`; `packages/config`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

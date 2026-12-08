@@ -5,11 +5,12 @@ import type {
   AgentTraceStatus,
   Finding,
   Handoff,
+  NewsSource,
   Route,
   Tier,
 } from '@volsentry/schemas';
 import type { InvocationStep } from '../provider.js';
-import type { RiskScoringContext } from '../tools/risk.js';
+import type { RiskScoringContext, RiskScoringResult } from '../tools/risk.js';
 import type { TokenTotals } from '../traces.js';
 import type { ToolExecution } from '../tools/types.js';
 
@@ -44,6 +45,27 @@ export interface RouteDecision {
   rationale: string;
 }
 
+export interface GuardrailConfig {
+  /** Relative tolerance for the groundedness checker. */
+  groundednessTolerance: number;
+  /** Maximum absolute LLM risk adjustment; the report schema caps it at 15. */
+  maxRiskAdjustment: number;
+}
+
+export interface RiskAdjustmentRequest {
+  alert: AlertSignal;
+  signals: RoutingSignals;
+  deterministic: RiskScoringResult;
+  findings: Finding[];
+}
+
+export interface RiskAdjustment {
+  adjustment: number;
+  justification: string;
+}
+
+export type RiskAdjuster = (request: RiskAdjustmentRequest) => Promise<RiskAdjustment>;
+
 export interface HandoffRequest {
   toAgent: AgentId;
   reason: string;
@@ -69,6 +91,8 @@ export interface SpecialistOutcome {
   status?: AgentTraceStatus;
   steps?: readonly InvocationStep[];
   executions?: readonly ToolExecution[];
+  /** Citations copied only from `grounded_news_search` metadata. */
+  sources?: NewsSource[];
   usage?: TokenTotals;
   provider?: string;
   model?: string;
@@ -97,6 +121,9 @@ export interface InvestigationGraphDeps {
   handoffs: HandoffStore;
   routing: RoutingConfig;
   risk: RiskScoringContext;
+  guardrails: GuardrailConfig;
+  /** Optional model risk adjustment; deterministic 0 is used when absent. */
+  riskAdjuster?: RiskAdjuster;
   /** Stamped on every plan so a policy change is visible in stored evidence. */
   policyVersion: string;
   now?: () => Date;
