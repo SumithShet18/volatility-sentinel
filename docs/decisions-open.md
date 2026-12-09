@@ -73,11 +73,12 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 ### A9 — Admin actions that need P3/P4 return 501
 
 - **Date:** 2026-12-05
-- **Status:** Locked for P2
+- **Status:** Locked for P2; manual investigation implemented in P3.7
 - **Question:** The API scope mentions manual investigations, threshold approval and replay control, but the agents service and evaluation runner do not exist until P3/P4.
 - **Assumption:** The bearer-token routes exist and validate input. Threshold proposal approve/reject records the decision and reviewer in `threshold_proposals`; it does not rewrite `config/default.yaml`. Manual investigation creation and replay control return HTTP 501 with a message naming the phase that will implement them.
 - **Rationale:** Returning an honest not-implemented response is preferable to simulating work or silently accepting a request the system cannot complete.
 - **Impact:** `/api/admin/*` routes and the Agents/Pipeline pages.
+- **Update (P3.7):** Manual investigation creation is implemented. `POST /api/admin/investigations` validates that the alert exists, inserts a `queued` row in `investigation_requests` and returns `202` with the request id. The agents service claims the row with `FOR UPDATE SKIP LOCKED` and runs the investigation; the API never runs it itself. Replay control still returns 501 until P4.
 
 ### A10 — The original demo mode is removed, not hidden
 
@@ -186,6 +187,15 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Assumption:** `NewsProvider` has two runtime implementations, `TavilyProvider` (live primary) and `NewsCassetteProvider` (replay and evaluation). There is no GDELT runtime provider. Any configured provider (`tavily` or `cassette`) selects the cassette in replay mode, so evaluation is deterministic and free; `none` still means no news. The cassette fetch script queries Tavily over the labelled event window with a two-day lead-in, and stores an empty cassette with `count: 0` and a reason when Tavily returns nothing or no key is available.
 - **Rationale:** A single provider interface keeps the tool and guardrails provider-agnostic, and committing empty cassettes makes the absence of evidence explicit rather than silently skipping the event.
 - **Impact:** `packages/agents-core/src/news/`; `eval/news-cassettes/`; `eval/scripts/fetch-news-cassettes.ts`; `packages/config` (`agents.news`).
+
+### A22 - A manual investigation gets its own investigation id
+
+- **Date:** 2026-12-09
+- **Status:** Locked for P3
+- **Question:** The alert id identifies the episode, so an alert-driven investigation uses it as the investigation id. A manual request for the same alert would then collide with the stored report, the stored plan and the checkpoint thread.
+- **Assumption:** An alert-driven run keeps the alert id, so an at-least-once redelivery maps to the same investigation rows. A manual run uses `<alertId>:manual:<requestId>`, and the plan, trace, handoff and report rows all carry that id. The report's `alertId` still points at the stored alert, so the API can group both investigations under the same episode.
+- **Rationale:** A manual re-investigation must be able to produce a second, distinct report without overwriting the original, and the rows of one investigation must agree on the id so the detail view shows its own trace.
+- **Impact:** `packages/agents-core/src/graph/{state,graph,routing}.ts`; `apps/agents/src/runner.ts`; `packages/agents-core/src/persistence.ts`.
 
 ## Open questions
 

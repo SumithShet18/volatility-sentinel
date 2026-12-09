@@ -9,14 +9,16 @@ import Fastify, { type FastifyReply } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import { configVersion, type AppConfig } from '@volsentry/config';
-import { symbolSchema, type Symbol } from '@volsentry/schemas';
+import { symbolSchema, investigationRequestSchema, type Symbol } from '@volsentry/schemas';
 import { docsHtml } from './docs.js';
 import { createApiMetrics } from './metrics.js';
 import type { PipelineMonitor } from './pipeline.js';
 import {
   decideProposal,
+  findAlertById,
   findProposal,
   pingDatabase,
+  queueInvestigationRequest,
   readAlerts,
   readCandles,
   readEpisodes,
@@ -46,6 +48,8 @@ import {
   investigationsResponseSchema,
   liveQuerySchema,
   liveResponseSchema,
+  manualInvestigationBodySchema,
+  manualInvestigationResponseSchema,
   pipelineResponseSchema,
   proposalParamsSchema,
   proposalResponseSchema,
@@ -573,17 +577,36 @@ export async function buildApp(deps: AppDependencies) {
         {
           schema: {
             tags: ['admin'],
-            summary: 'Request a manual investigation (requires the agents service, P3)',
-            body: inputSchema(z.object({ alertId: z.string().min(1) }).strict()),
-            response: { 501: outputSchema(acceptedResponseSchema) },
+            summary: 'Queue a manual investigation for a stored alert',
+            body: inputSchema(manualInvestigationBodySchema),
+            response: {
+              202: outputSchema(manualInvestigationResponseSchema),
+              404: outputSchema(errorSchema),
+            },
           },
           config: adminLimits,
         },
-        async (_request, reply) =>
-          reply.code(501).send({
-            status: 'not_implemented',
-            detail: 'Manual investigations require the agents service introduced in P3.',
-          }),
+        async (request, reply) => {
+          const body = manualInvestigationBodySchema.parse(request.body ?? {});
+          const alert = await findAlertById(db, body.alertId);
+          if (alert === null) {
+            return reply.code(404).send({ error: 'alert_not_found' });
+          }
+
+          const queued = investigationRequestSchema.parse({
+            requestId: randomUUID(),
+            alertId: alert.alertId,
+            alertType: alert.type,
+            symbol: alert.symbol,
+            requestedBy: body.requestedBy,
+            requestedAt: new Date().toISOString(),
+            trigger: 'manual',
+            source: alert.source,
+          });
+          await queueInvestigationRequest(db, queued);
+
+          return reply.code(202).send(queued);
+        },
       );
 
       admin.post(

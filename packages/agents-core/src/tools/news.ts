@@ -234,6 +234,9 @@ export const groundedNewsSearchTool = defineTool({
       }
     }
 
+    if (cacheHit) ctx.news?.onCacheHit?.();
+    if (result.credits > 0) ctx.news?.onCredit?.(result.credits);
+
     if (!result.available) {
       return {
         ...base,

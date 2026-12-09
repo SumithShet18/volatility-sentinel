@@ -57,6 +57,9 @@ export interface ToolContext {
      * object per investigation and shares it across every specialist run.
      */
     budget?: { remaining: number };
+    /** Observability hooks; they never change the tool result. */
+    onCredit?: (credits: number) => void;
+    onCacheHit?: () => void;
     now?: () => Date;
   };
 }

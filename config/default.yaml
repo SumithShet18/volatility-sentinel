@@ -18,6 +18,7 @@ services:
   producerPort: 3002
   processorPort: 3003
   sinkPort: 3004
+  agentsPort: 3005
 
 runtime:
   # Replay mode reads and writes the *-replay topics without touching live state.
@@ -83,6 +84,10 @@ database:
 agents:
   primaryProvider: gemini
   fallbackProvider: openrouter
+  service:
+    # Manual investigation requests are queued in Postgres and claimed by the
+    # agents service on this interval.
+    manualPollMs: 2000
   models:
     gemini: gemini-2.5-flash
     openrouter: google/gemini-2.5-flash
@@ -163,4 +168,7 @@ agents:
 
 telegram:
   enabled: false
+  # Bot API base; the bot token is appended at call time and never stored in YAML.
+  endpoint: https://api.telegram.org
+  timeoutMs: 10000
   # botToken and chatId are supplied through environment variables.

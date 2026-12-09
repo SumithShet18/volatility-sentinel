@@ -28,6 +28,7 @@ describe('configuration', () => {
       producerPort: 3002,
       processorPort: 3003,
       sinkPort: 3004,
+      agentsPort: 3005,
     });
     expect(config.runtime.replayMode).toBe(false);
     expect(config.telegram.enabled).toBe(false);
@@ -43,6 +44,7 @@ describe('configuration', () => {
       PRODUCER_PORT: '4102',
       PROCESSOR_PORT: '4103',
       SINK_PORT: '4104',
+      AGENTS_PORT: '4105',
       REPLAY_MODE: 'true',
       CORS_ORIGINS: 'https://one.example, https://two.example',
       ADMIN_API_TOKEN: '0123456789abcdef',
@@ -61,6 +63,7 @@ describe('configuration', () => {
       DATABASE_READONLY_URL: 'postgres://ro:pass@db:5432/test',
       PRIMARY_LLM_PROVIDER: 'openrouter',
       FALLBACK_LLM_PROVIDER: 'gemini',
+      AGENTS_MANUAL_POLL_MS: '1500',
       GEMINI_MODEL: 'gemini-test',
       OPENROUTER_MODEL: 'openrouter-test',
       JUDGE_MODEL: 'judge-test',
@@ -86,6 +89,8 @@ describe('configuration', () => {
       TAVILY_API_KEY: 'tavily-key',
       TELEGRAM_BOT_TOKEN: 'bot-token',
       TELEGRAM_CHAT_ID: 'chat-id',
+      TELEGRAM_ENDPOINT: 'https://tg.example',
+      TELEGRAM_TIMEOUT_MS: '2500',
     });
 
     expect(config.app).toEqual({
@@ -101,6 +106,7 @@ describe('configuration', () => {
       producerPort: 4102,
       processorPort: 4103,
       sinkPort: 4104,
+      agentsPort: 4105,
     });
     expect(config.runtime.replayMode).toBe(true);
     expect(config.kafka.brokers).toEqual(['kafka-1:9092', 'kafka-2:9092']);
@@ -118,6 +124,7 @@ describe('configuration', () => {
     expect(config.database.readOnlyUrl).toBe('postgres://ro:pass@db:5432/test');
     expect(config.agents.primaryProvider).toBe('openrouter');
     expect(config.agents.fallbackProvider).toBe('gemini');
+    expect(config.agents.service.manualPollMs).toBe(1500);
     expect(config.agents.models).toEqual({
       gemini: 'gemini-test',
       openrouter: 'openrouter-test',
@@ -158,6 +165,8 @@ describe('configuration', () => {
     });
     expect(config.telegram).toEqual({
       enabled: true,
+      endpoint: 'https://tg.example',
+      timeoutMs: 2500,
       botToken: 'bot-token',
       chatId: 'chat-id',
     });

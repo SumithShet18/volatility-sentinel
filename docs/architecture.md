@@ -14,7 +14,7 @@ Volatility Sentinel detects unusually turbulent market conditions in BTCUSDT, ET
 | `packages/detector` | Pure feature, baseline, tier and episode logic | P1 |
 | `apps/processor` | Kafka consumer, detector state per symbol, volatility and alert topics | P1 |
 | `apps/sink` | Idempotent Kafka → TimescaleDB writes | P1 |
-| `apps/agents` | Alert consumer and investigation runner | P3 |
+| `apps/agents` | Alert consumer, manual-request worker, investigation runner, Telegram delivery | P3 ✅ |
 | `packages/agents-core` | LangGraph graph, tools, routing, guardrails, provider abstraction | P3 |
 | `apps/api` | REST, SSE, OpenAPI, admin endpoints, real health and lag | P2 ✅ |
 | `apps/web` | React dashboard on persisted data and SSE | P2 ✅ |

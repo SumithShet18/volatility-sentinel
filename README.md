@@ -6,18 +6,18 @@ Real-time cryptocurrency volatility detection on Apache Kafka, with an evidence-
 
 ## Status
 
-**Phase P0 — Foundation**, **Phase P1 — Streaming core** and **Phase P2 — API and dashboard** are implemented. Agents and evaluation are planned in phases P3–P5.
+**Phase P0 — Foundation**, **Phase P1 — Streaming core**, **Phase P2 — API and dashboard** and **Phase P3 — Agent layer** are implemented. Evaluation and release are planned in phases P4–P5.
 
 | Phase | Scope | Status |
 |---|---|---|
 | P0 | Monorepo, typed config, shared schemas, Kafka + TimescaleDB, CI | ✅ |
 | P1 | Producer, pure detector, processor, sink | ✅ |
 | P2 | REST + SSE API, React dashboard on real data | ✅ |
-| P3 | LangGraph investigation service, tools, guardrails | ⏳ |
+| P3 | LangGraph investigation service, tools, guardrails | ✅ |
 | P4 | Detector and agent evaluation, committed results | ⏳ |
 | P5 | Hardening, observability, release | ⏳ |
 
-P1 verification evidence is recorded in [`docs/verification-p1.md`](docs/verification-p1.md); P2 evidence is in [`docs/verification-p2.md`](docs/verification-p2.md).
+P1 verification evidence is recorded in [`docs/verification-p1.md`](docs/verification-p1.md); P2 evidence is in [`docs/verification-p2.md`](docs/verification-p2.md); P3 evidence is in [`docs/verification-p3.md`](docs/verification-p3.md).
 
 ## Why
 
@@ -79,9 +79,29 @@ Run the streaming services in three terminals while the infrastructure is up:
 npm run start:sink       # http://localhost:3004/healthz
 npm run start:processor  # http://localhost:3003/healthz
 npm run start:producer   # http://localhost:3002/healthz
+npm run start:agents     # http://localhost:3005/healthz
 ```
 
 Each service exposes Prometheus metrics at `/metrics`. Kafka is exposed on `localhost:9092`; TimescaleDB on `localhost:5432` with database `volsentry`.
+
+The agents service consumes `crypto-alerts`, runs one investigation per alert and
+writes the report to TimescaleDB before publishing it to `crypto-investigations`.
+It needs the writable URL and the SELECT-only tool URL:
+
+```bash
+npm run db:readonly-role   # creates the read-only role used by the agent tools
+npm run start:agents
+```
+
+Manual investigations are queued through the admin API and picked up by the same
+service:
+
+```bash
+curl -X POST http://localhost:3001/api/admin/investigations \
+  -H "Authorization: Bearer $ADMIN_API_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"alertId":"<stored alert id>","requestedBy":"operator"}'
+```
 
 ### API and dashboard
 
@@ -102,11 +122,12 @@ For dashboard development with hot reload, run `npm run dev:web` in another term
 | `GET /api/volatility` | Persisted volatility rows with optional bucket and filters |
 | `GET /api/candles` | Stored 1-minute candles (`live`, `replay` or `archive`) |
 | `GET /api/alerts`, `GET /api/episodes` | Persisted episode events and summaries |
-| `GET /api/investigations`, `GET /api/investigations/:id` | Stored agent reports (empty until P3) |
+| `GET /api/investigations`, `GET /api/investigations/:id` | Stored agent reports |
 | `GET /api/thresholds` | Current detector thresholds and proposals |
 | `GET /api/pipeline` | Broker status, consumer lag, service health and freshness |
 | `GET /api/stream` | SSE channels: `volatility`, `alerts`, `investigations` |
-| `POST /api/admin/...` | Bearer-token routes; unimplemented P3/P4 actions return 501 |
+| `POST /api/admin/investigations` | Queue a manual investigation for a stored alert (202) |
+| `POST /api/admin/...` | Bearer-token routes; the P4 replay action still returns 501 |
 | `GET /openapi.json`, `GET /docs` | OpenAPI document and rendered reference |
 
 Historical pages need archived candles. Import the public Binance Vision monthly CSVs without an API key:

@@ -5,6 +5,7 @@ import {
   investigationReportSchema,
   thresholdProposalSchema,
   type AlertEvent,
+  type InvestigationRequest,
   type Source,
   type Symbol,
   type Tier,
@@ -321,6 +322,21 @@ export async function readAlerts(
     total: result.rows.length > 0 ? num(result.rows[0]?.total ?? 0) : 0,
     rows: result.rows.map(mapAlert),
   };
+}
+
+export async function findAlertById(db: Queryable, alertId: string): Promise<AlertEvent | null> {
+  const result = await db.query<AlertDbRow>(
+    `SELECT alert_id, type, symbol, tier, episode_start, ts,
+            vol_15m, baseline_mean, baseline_std, z, reason,
+            config_version, detector_version, source
+       FROM alerts
+      WHERE alert_id = $1
+      ORDER BY ts DESC
+      LIMIT 1`,
+    [alertId],
+  );
+  const row = result.rows[0];
+  return row === undefined ? null : mapAlert(row);
 }
 
 export async function readRecentAlerts(
@@ -723,4 +739,25 @@ export async function readFreshness(db: Queryable, symbols: readonly Symbol[]) {
     candleRows: num(row.candle_rows),
     alertRows: num(row.alert_rows),
   }));
+}
+
+export async function queueInvestigationRequest(
+  db: Queryable,
+  request: InvestigationRequest,
+): Promise<void> {
+  await db.query(
+    `INSERT INTO investigation_requests (
+       request_id, alert_id, alert_type, symbol, requested_by, requested_at, status, source
+     ) VALUES ($1, $2, $3, $4, $5, $6, 'queued', $7)
+     ON CONFLICT (request_id) DO NOTHING`,
+    [
+      request.requestId,
+      request.alertId,
+      request.alertType,
+      request.symbol,
+      request.requestedBy,
+      request.requestedAt,
+      request.source,
+    ],
+  );
 }

@@ -27,15 +27,17 @@ honesty requirement: nothing here is hidden in a code comment.
   control characters but does not attempt to repair the provider's character
   encoding, so a report can quote a garbled fragment. The citation URL and date
   remain usable.
-- **Per-investigation news budget and metrics.** The tool accepts a shared
-  per-investigation counter and refuses further provider calls when
-  `agents.news.maxCallsPerInvestigation` is exhausted; unit tests exercise it.
-  The supervisor graph does not yet create that counter or the Prometheus credit
-  counter required by section 7.8, so both remain P3.7 service work.
-- **Cache and ledger wiring.** `grounded_news_search` accepts an injected cache
-  and credit ledger, and unit tests exercise both. The supervisor graph does not
-  yet inject the writable service connection, so a live graph call currently
-  bypasses the Postgres cache and daily ledger until P3.7 wiring lands.
+- **Per-investigation news budget and metrics.** The agents service creates one
+  counter per investigation and shares it across every specialist run. Once
+  `agents.news.maxCallsPerInvestigation` is spent the tool returns
+  `available: false` with reason `per-investigation news call cap reached`. The
+  service also increments the `agents_news_credits_total` and
+  `agents_news_cache_hits_total` Prometheus counters.
+- **Cache and ledger wiring.** The agents service injects the writable service
+  connection, so Postgres cache reads/writes and the atomic daily credit ledger
+  are active for live graph calls. The tool database remains SELECT-only. A
+  cache outage degrades to a fresh provider call rather than a failed
+  investigation.
 - **No GDELT runtime provider.** GDELT DOC 2.0 was considered as a free
   secondary source but is not wired into the runtime. Replay uses cassettes
   instead. A future provider can implement `NewsProvider` without changing the

@@ -1,12 +1,15 @@
 import { END, START, StateGraph, type BaseCheckpointSaver } from '@langchain/langgraph';
 import {
+  analogueSchema,
   handoffSchema,
   type AgentId,
   type AgentPlan,
   type AgentTraceStatus,
+  type Analogue,
   type Finding,
   type Handoff,
   type RiskAssessment,
+  type TraceEntry,
 } from '@volsentry/schemas';
 import { buildAgentTrace, type TokenTotals } from '../traces.js';
 import {
@@ -37,6 +40,8 @@ export interface InvestigationInput {
   alert: AlertSignal;
   signals: RoutingSignals;
   trigger: 'alert' | 'manual';
+  /** Defaults to the alert id when omitted. */
+  investigationId?: string;
 }
 
 const SPECIALISTS: AgentId[] = [
@@ -52,6 +57,66 @@ function latestFinding(findings: readonly Finding[], agent: AgentId): Finding | 
 
 function isSpecialist(agent: AgentId): boolean {
   return SPECIALISTS.includes(agent);
+}
+
+/**
+ * The id every persisted row of one investigation shares. A run that does not
+ * set one (an alert-driven run) falls back to the alert id.
+ */
+function investigationIdOf(state: { alert: AlertSignal; investigationId: string }): string {
+  return state.investigationId === '' ? state.alert.alertId : state.investigationId;
+}
+
+function traceEntry(input: {
+  node: AgentId;
+  startedAt: string;
+  durationMs: number;
+  status: AgentTraceStatus;
+  toolCalls: number;
+  tokens: number;
+  costUsd: number;
+}): TraceEntry {
+  return {
+    node: input.node,
+    startedAt: input.startedAt,
+    durationMs: Math.max(0, input.durationMs),
+    status: input.status,
+    toolCalls: Math.max(0, input.toolCalls),
+    tokens: Math.max(0, input.tokens),
+    costUsd: Math.max(0, input.costUsd),
+  };
+}
+
+/**
+ * Reads the analogue list from a local `find_similar_episodes` execution. Only
+ * rows that satisfy the report schema are kept; a provider-executed call that
+ * never reached the local executor contributes no analogues rather than an
+ * invented one.
+ */
+function analoguesFromExecutions(
+  executions: NonNullable<SpecialistOutcome['executions']> | undefined,
+): Analogue[] {
+  if (executions === undefined) return [];
+  const analogues: Analogue[] = [];
+  for (const execution of executions) {
+    if (execution.name !== 'find_similar_episodes' || !execution.ok) continue;
+    const output = execution.output;
+    if (output === null || typeof output !== 'object') continue;
+    const list = (output as { analogues?: unknown }).analogues;
+    if (!Array.isArray(list)) continue;
+    for (const candidate of list) {
+      if (candidate === null || typeof candidate !== 'object') continue;
+      const row = candidate as Record<string, unknown>;
+      const parsed = analogueSchema.safeParse({
+        episodeId: row.episodeId,
+        start: row.start,
+        distance: row.distance,
+        forwardReturns: row.forwardReturns,
+      });
+      if (parsed.success) analogues.push(parsed.data);
+    }
+  }
+  return analogues;
 }
 
 const DEGRADED_SUMMARIES: Record<AgentId, string> = {
@@ -167,7 +232,7 @@ export function buildInvestigationGraph(
     const usage: TokenTotals | undefined = original.usage;
     const trace = buildAgentTrace({
       traceId: newId(),
-      investigationId: state.alert.alertId,
+      investigationId: investigationIdOf(state),
       agent,
       node: agent,
       startedAt: new Date(started).toISOString(),
@@ -183,6 +248,17 @@ export function buildInvestigationGraph(
     });
     await deps.traces.save(trace);
 
+    const tracesForNode = traceEntry({
+      node: agent,
+      startedAt: new Date(started).toISOString(),
+      durationMs,
+      status,
+      toolCalls: trace.toolCalls.length,
+      tokens: trace.inputTokens + trace.outputTokens,
+      costUsd: trace.costUsd,
+    });
+    const analogues = analoguesFromExecutions(executions);
+
     const update: Update = {
       findings: [finding],
       executed: [agent],
@@ -191,6 +267,8 @@ export function buildInvestigationGraph(
       groundednessChecked: checked,
       ...(ungrounded.length > 0 ? { ungroundedNumbers: ungrounded } : {}),
       ...(citations.accepted.length > 0 ? { sources: citations.accepted } : {}),
+      trace: [tracesForNode],
+      ...(analogues.length > 0 ? { analogues } : {}),
     };
 
     const handoff = processHandoffs(state, agent, handoffRequests);
@@ -232,7 +310,7 @@ export function buildInvestigationGraph(
   ): Handoff {
     return handoffSchema.parse({
       handoffId: newId(),
-      investigationId: state.alert.alertId,
+      investigationId: investigationIdOf(state),
       fromAgent,
       toAgent,
       reason,
@@ -290,6 +368,7 @@ export function buildInvestigationGraph(
   }
 
   const supervisor = async (state: State): Promise<Update> => {
+    const started = now().getTime();
     const decision = selectRoute(state.alert.tier, state.signals, deps.routing);
     const plan = buildPlan({
       alert: state.alert,
@@ -299,12 +378,28 @@ export function buildInvestigationGraph(
       policyVersion: deps.policyVersion,
       now: now(),
       planId: newId(),
+      investigationId: investigationIdOf(state),
     });
     const degradedFlags = state.signals.newsConfigured ? [] : ['news_unconfigured'];
     // The plan is persisted before any specialist can run.
     await deps.plans.save(plan);
 
-    return { plan, route: decision.route, degradedFlags };
+    return {
+      plan,
+      route: decision.route,
+      degradedFlags,
+      trace: [
+        traceEntry({
+          node: 'supervisor',
+          startedAt: new Date(started).toISOString(),
+          durationMs: now().getTime() - started,
+          status: 'completed',
+          toolCalls: 0,
+          tokens: 0,
+          costUsd: 0,
+        }),
+      ],
+    };
   };
 
   const shortCircuit = async (state: State): Promise<Update> => {
@@ -320,6 +415,7 @@ export function buildInvestigationGraph(
       selectedBy: 'revision',
       now: now(),
       planId: newId(),
+      investigationId: investigationIdOf(state),
     });
     await deps.plans.save(plan);
     return { route, plan };
@@ -401,6 +497,7 @@ export function buildInvestigationGraph(
   };
 
   const risk = async (state: State): Promise<Update> => {
+    const started = now().getTime();
     const scored = scoreRisk(
       {
         z: state.alert.z ?? 0,
@@ -443,10 +540,22 @@ export function buildInvestigationGraph(
     return {
       risk: assessment,
       ...(flags.length > 0 ? { degradedFlags: flags } : {}),
+      trace: [
+        traceEntry({
+          node: 'risk_assessor',
+          startedAt: new Date(started).toISOString(),
+          durationMs: now().getTime() - started,
+          status: flags.length > 0 ? 'degraded' : 'completed',
+          toolCalls: 0,
+          tokens: 0,
+          costUsd: 0,
+        }),
+      ],
     };
   };
 
   const reporter = async (state: State): Promise<Update> => {
+    const started = now().getTime();
     const agents = new Set(state.findings.map((finding) => finding.agent));
     const checked = state.groundednessChecked;
     const ungrounded = state.ungroundedNumbers;
@@ -469,7 +578,21 @@ export function buildInvestigationGraph(
       },
       sources: state.sources,
     };
-    return { draft, status: state.degradedFlags.length > 0 ? 'degraded' : 'completed' };
+    return {
+      draft,
+      status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+      trace: [
+        traceEntry({
+          node: 'reporter',
+          startedAt: new Date(started).toISOString(),
+          durationMs: now().getTime() - started,
+          status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+          toolCalls: 0,
+          tokens: 0,
+          costUsd: 0,
+        }),
+      ],
+    };
   };
 
   const afterAnomaly = (state: State): string | string[] => {
@@ -532,7 +655,11 @@ export async function runInvestigation(
   input: InvestigationInput,
   threadId: string,
 ): Promise<State> {
-  return (await graph.invoke(input, { configurable: { thread_id: threadId } })) as State;
+  const investigationId = input.investigationId ?? input.alert.alertId;
+  return (await graph.invoke(
+    { ...input, investigationId },
+    { configurable: { thread_id: threadId } },
+  )) as State;
 }
 
 /** Resume an interrupted run on the same thread; pass no new input. */

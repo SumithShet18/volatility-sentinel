@@ -75,6 +75,8 @@ export const analogueSchema = z
   })
   .strict();
 
+export type Analogue = z.infer<typeof analogueSchema>;
+
 export const newsSourceSchema = z
   .object({
     title: z.string().min(1),
@@ -126,6 +128,8 @@ export const traceEntrySchema = z
     costUsd: nonNegativeNumberSchema,
   })
   .strict();
+
+export type TraceEntry = z.infer<typeof traceEntrySchema>;
 
 export const groundednessSchema = z
   .object({

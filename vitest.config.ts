@@ -2,7 +2,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['packages/**/test/**/*.test.ts', 'apps/**/test/**/*.test.ts'],
+    include: [
+      'packages/**/test/**/*.test.ts',
+      'apps/**/test/**/*.test.ts',
+      'apps/**/test/**/*.test.tsx',
+    ],
     // Coverage instrumentation roughly triples the cost of the heavier
     // integration-style unit tests (Fastify injection, provider SDK imports),
     // so the default 5s per-test limit is too tight for `test:coverage`.

@@ -535,3 +535,123 @@ empty cassettes; each empty cassette records whether the provider returned
 nothing or nothing passed the filters. Empty cassettes are valid no-evidence
 snapshots, not invented news. The evaluation must report the share of cases with
 news evidence.
+
+## P3.7 - Agents service, persistence, publish, Telegram and admin wiring
+
+### What changed
+
+- `apps/agents` is a runnable service. It consumes the `alerts` topic with
+  at-least-once delivery, routes invalid messages to the DLQ, commits offsets
+  after each alert, and exposes `/healthz`, `/readyz` and `/metrics`.
+- `packages/agents-core/src/persistence.ts` adds `PostgresInvestigationStore`
+  (idempotent `investigations` and `threshold_proposals` writes), `readAlertSignal`,
+  `claimInvestigationRequest` (`FOR UPDATE SKIP LOCKED`) and
+  `finishInvestigationRequest`.
+- `packages/agents-core/src/graph/report.ts` builds the full
+  `InvestigationReport` from terminal graph state: report fields, recommended
+  monitoring actions, trace totals and usage. It throws rather than inventing a
+  missing risk, route or draft.
+- The graph now appends `trace` entries for the Supervisor, specialists, Risk
+  Assessor and Reporter, and carries schema-validated analogues from local
+  `find_similar_episodes` executions into state.
+- The runner wires Postgres plan/trace/handoff/usage stores, the Postgres
+  checkpointer, the news cache and credit ledger, a fresh per-investigation news
+  counter, report assembly, persistence, publication and Telegram notification.
+- Telegram delivery is endpoint/timeout configured and only reads the bot token
+  from the environment. High and Critical reports are sent; delivery failure is
+  logged without invalidating the report.
+- `POST /api/admin/investigations` queues a manual request for a stored alert,
+  returns `202` with the request id, and returns `404` for an unknown alert.
+  The service claims and runs queued requests on `agents.service.manualPollMs`.
+- Prometheus counters cover investigation status/duration, LLM tokens and cost,
+  news credits consumed and news cache hits.
+- Config adds `services.agentsPort` (3005) and `agents.service.manualPollMs`.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npx vitest run
+Test Files  40 passed (40)
+     Tests  357 passed (357)
+npm run test:coverage
+Statements : 92.38% (1626/1760)
+Branches   : 81.70% (987/1208)
+Functions  : 90.20% (350/388)
+Lines      : 93.73% (1496/1596)
+packages/agents-core/src/tools: 85.84% branches (330/385)
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  7 passed (7)
+npm run infra:config   # docker compose config: pass
+```
+
+New tests cover the report builder (`packages/agents-core/test/graph/report.test.ts`),
+Postgres persistence and manual-request claiming
+(`packages/agents-core/test/persistence.test.ts`), the runner end-to-end with
+injected provider/adapter/invoke fakes (`apps/agents/test/runner.test.ts`),
+Telegram delivery (`apps/agents/test/telegram.test.ts`), routing signals and
+metrics (`apps/agents/test/signals.test.ts`), plus the API manual investigation
+queue and unknown-alert paths (`apps/api/test/app.test.ts`).
+
+`test/integration` continues to require Docker; it exercises the real
+TimescaleDB news cache and credit ledger. No live Tavily call is made by the
+unit or integration suites.
+
+## P3.8 - Failure injection, docs and quality gates
+
+### Failure injection
+
+`packages/agents-core/test/graph/failure-injection.test.ts` runs the graph under
+each required failure and validates the assembled `InvestigationReport` against
+the schema:
+
+| Injected failure | Expected report evidence |
+|---|---|
+| Both LLM providers down (`AllProvidersFailedError`) | valid report, `anomaly_investigator_degraded`, deterministic degraded finding |
+| Malformed structured output after the retry (`StructuredOutputError`) | valid report, `market_analyst_degraded` |
+| Tool timeout (`Error('tool timed out ...')`) | valid report, `historical_analogue_degraded` |
+| Budget exhaustion (`BudgetExceededError`) | valid report, `anomaly_investigator_degraded` |
+| No news provider | valid report, `news_unconfigured`, empty sources, "No dated news evidence" action |
+
+The report builder itself refuses to invent a missing risk, route or draft
+(`packages/agents-core/test/graph/report.test.ts`). Provider fallback, node
+timeouts, wall-clock exhaustion and daily cost refusal remain covered in
+`packages/agents-core/test/provider.test.ts`; executor timeouts remain covered in
+`packages/agents-core/test/tools/db-tools.test.ts`.
+
+### Docs
+
+- `docs/agents.md` now documents the service wiring, manual request claiming,
+  persistence/publication/Telegram order and metrics.
+- `docs/limitations.md` records that the cache, credit ledger and
+  per-investigation counter are active in the service rather than pending.
+- `docs/verification-p3.md` records the P3.7 and P3.8 evidence and the measured
+  gate output.
+
+### Agent page
+
+`apps/web/src/pages/AgentsPage.tsx` now renders the report sections that the
+schema carries: specialist findings, historical analogues, recommended actions,
+sources, trace, groundedness, route, risk and the threshold proposal. The page
+subscribes to the `investigations` SSE channel and reloads the list and the open
+report from the API when a report is published; it never renders an event body
+directly. `apps/web/test/agents-page.test.tsx` covers the rendered sections with
+a stubbed API.
+
+### Final gates
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npm run test:coverage  # 40 files / 357 tests; gates pass
+npm run infra:config   # docker compose config: pass
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  7 passed (7)
+```
+
+P3 is tagged `p3` only after these commands pass on the committed tree.

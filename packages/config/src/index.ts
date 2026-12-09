@@ -57,6 +57,7 @@ export const configSchema = z
       producerPort: z.number().int().min(1).max(65535),
       processorPort: z.number().int().min(1).max(65535),
       sinkPort: z.number().int().min(1).max(65535),
+      agentsPort: z.number().int().min(1).max(65535),
     }),
     runtime: z.object({
       replayMode: z.boolean(),
@@ -103,6 +104,10 @@ export const configSchema = z
     agents: z.object({
       primaryProvider: providerSchema,
       fallbackProvider: providerSchema,
+      service: z.object({
+        /** Interval for polling queued manual investigation requests. */
+        manualPollMs: z.number().int().positive(),
+      }),
       models: z.object({
         gemini: z.string().min(1),
         openrouter: z.string().min(1),
@@ -182,6 +187,8 @@ export const configSchema = z
     }),
     telegram: z.object({
       enabled: z.boolean(),
+      endpoint: urlString,
+      timeoutMs: z.number().int().positive(),
       botToken: z.string().min(1).optional(),
       chatId: z.string().min(1).optional(),
     }),
@@ -251,6 +258,7 @@ export const configSchema = z
       config.services.producerPort,
       config.services.processorPort,
       config.services.sinkPort,
+      config.services.agentsPort,
     ];
     if (new Set(ports).size !== ports.length) {
       ctx.addIssue({
@@ -407,6 +415,7 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'PRODUCER_PORT', ['services', 'producerPort'], parseNumber);
   setFromEnv(root, env, 'PROCESSOR_PORT', ['services', 'processorPort'], parseNumber);
   setFromEnv(root, env, 'SINK_PORT', ['services', 'sinkPort'], parseNumber);
+  setFromEnv(root, env, 'AGENTS_PORT', ['services', 'agentsPort'], parseNumber);
   if (env.REPLAY_MODE !== undefined && env.REPLAY_MODE !== '') {
     setPath(root, ['runtime', 'replayMode'], parseBoolean(env.REPLAY_MODE));
   }
@@ -430,6 +439,13 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
 
   setFromEnv(root, env, 'PRIMARY_LLM_PROVIDER', ['agents', 'primaryProvider']);
   setFromEnv(root, env, 'FALLBACK_LLM_PROVIDER', ['agents', 'fallbackProvider']);
+  setFromEnv(
+    root,
+    env,
+    'AGENTS_MANUAL_POLL_MS',
+    ['agents', 'service', 'manualPollMs'],
+    parseNumber,
+  );
   setFromEnv(root, env, 'GEMINI_MODEL', ['agents', 'models', 'gemini']);
   setFromEnv(root, env, 'OPENROUTER_MODEL', ['agents', 'models', 'openrouter']);
   setFromEnv(root, env, 'JUDGE_MODEL', ['agents', 'models', 'judge']);
@@ -493,6 +509,8 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
 
   setFromEnv(root, env, 'TELEGRAM_BOT_TOKEN', ['telegram', 'botToken']);
   setFromEnv(root, env, 'TELEGRAM_CHAT_ID', ['telegram', 'chatId']);
+  setFromEnv(root, env, 'TELEGRAM_ENDPOINT', ['telegram', 'endpoint']);
+  setFromEnv(root, env, 'TELEGRAM_TIMEOUT_MS', ['telegram', 'timeoutMs'], parseNumber);
   if (env.TELEGRAM_ENABLED !== undefined && env.TELEGRAM_ENABLED !== '') {
     setPath(root, ['telegram', 'enabled'], parseBoolean(env.TELEGRAM_ENABLED));
   } else if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {

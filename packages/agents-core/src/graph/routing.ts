@@ -124,6 +124,8 @@ export interface BuildPlanInput {
   selectedBy?: 'policy' | 'supervisor' | 'revision';
   now: Date;
   planId: string;
+  /** Defaults to the alert id. */
+  investigationId?: string;
 }
 
 export function buildPlan(input: BuildPlanInput): AgentPlan {
@@ -137,7 +139,7 @@ export function buildPlan(input: BuildPlanInput): AgentPlan {
 
   return agentPlanSchema.parse({
     planId: input.planId,
-    investigationId: input.alert.alertId,
+    investigationId: input.investigationId ?? input.alert.alertId,
     createdAt: input.now.toISOString(),
     revision: input.revision ?? 0,
     selectedBy: input.selectedBy ?? 'policy',

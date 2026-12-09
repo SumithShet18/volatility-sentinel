@@ -4,6 +4,7 @@ import {
   agentTraceSchema,
   alertTypeSchema,
   handoffSchema,
+  investigationRequestSchema,
   investigationReportSchema,
   isoTimestampSchema,
   riskLevelSchema,
@@ -109,6 +110,13 @@ export const proposalParamsSchema = z.object({ id: z.string().min(1) });
 export const decisionBodySchema = z
   .object({ decidedBy: z.string().min(1).max(120).default('admin') })
   .strict();
+export const manualInvestigationBodySchema = z
+  .object({
+    alertId: z.string().min(1),
+    requestedBy: z.string().min(1).max(120).default('admin'),
+  })
+  .strict();
+export const manualInvestigationResponseSchema = investigationRequestSchema;
 
 export const volatilityPointSchema = z
   .object({

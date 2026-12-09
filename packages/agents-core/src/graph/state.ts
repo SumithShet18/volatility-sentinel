@@ -2,12 +2,14 @@ import { Annotation } from '@langchain/langgraph';
 import type {
   AgentId,
   AgentPlan,
+  Analogue,
   Finding,
   Groundedness,
   Handoff,
   NewsSource,
   RiskAssessment,
   Route,
+  TraceEntry,
 } from '@volsentry/schemas';
 import type { AlertSignal, HandoffRequest, RoutingSignals } from './types.js';
 
@@ -53,6 +55,12 @@ export const InvestigationState = Annotation.Root({
   alert: Annotation<AlertSignal>(),
   signals: Annotation<RoutingSignals>(),
   trigger: Annotation<'alert' | 'manual'>(),
+  /**
+   * Identity of this investigation. It defaults to the alert id, so an alert
+   * driven run keeps the alert id, and a manual run passes its own id so the
+   * plan, trace, handoff and report rows all agree.
+   */
+  investigationId: Annotation<string>(replace<string>(() => '')),
   plan: Annotation<AgentPlan | null>(replace<AgentPlan | null>(() => null)),
   route: Annotation<Route | null>(replace<Route | null>(() => null)),
   findings: Annotation<Finding[]>(concat<Finding>()),
@@ -67,6 +75,10 @@ export const InvestigationState = Annotation.Root({
   pendingHandoff: Annotation<HandoffRequest | null>(replace<HandoffRequest | null>(() => null)),
   /** Findings present at the explicit join, recorded as evidence the join ran. */
   joinedFindings: Annotation<number>(replace<number>(() => 0)),
+  /** Compact trace entries copied into the persisted report. */
+  trace: Annotation<TraceEntry[]>(concat<TraceEntry>()),
+  /** Analogues extracted from `find_similar_episodes` tool output. */
+  analogues: Annotation<Analogue[]>(concat<Analogue>()),
   /** Citations accepted from grounded search metadata. */
   sources: Annotation<NewsSource[]>(concat<NewsSource>()),
   /** Total numeric claims checked across accepted agent text. */

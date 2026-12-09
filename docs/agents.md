@@ -217,6 +217,31 @@ same `thread_id` after its last completed node instead of starting over.
 
 `InvestigationReport` is defined in `packages/schemas`. It includes the headline, risk breakdown, executive summary, per-agent findings, analogues, sources, monitoring actions, optional threshold proposal, route, trace, groundedness, degraded flags, usage and duration. Reports are persisted to TimescaleDB, published to `crypto-investigations`, sent to Telegram for High risk, and shown in the dashboard.
 
+### 7.1 Service wiring
+
+`apps/agents` consumes the `alerts` topic, runs one graph per alert, and writes
+the read model through `PostgresInvestigationStore`. Every run gets a fresh
+per-investigation LLM budget and news counter; plans, traces, handoffs and usage
+share the same writable service connection. The report is assembled from the
+terminal graph state by `buildInvestigationReport`, which refuses to invent a
+risk assessment, route or reporter draft.
+
+Delivery order is: persist the report, publish it to the investigations topic,
+then notify Telegram. A Telegram failure is logged and never invalidates a
+persisted report. High and Critical reports are sent; lower bands are not.
+
+Manual investigations are queued by the admin API in
+`investigation_requests` and claimed by the service with
+`FOR UPDATE SKIP LOCKED`, so two replicas cannot run the same request. The
+service polls on `agents.service.manualPollMs`, records `completed`/`failed`,
+and leaves the alert row untouched. A manual run uses its own investigation id
+(`<alertId>:manual:<requestId>`), so its plan, trace, handoff and report rows
+share one identity and never overwrite the alert-driven investigation.
+
+`GET /healthz` reports the last alert and report ages plus manual queue
+counters; `/metrics` exposes investigation status, duration, LLM tokens/cost,
+news credits and cache hits.
+
 ## 8. Failure injection
 
 P3 tests must cover: primary provider down, malformed JSON, tool timeout, empty news results and budget exhaustion. Each must end in a valid report with explicit degraded flags.

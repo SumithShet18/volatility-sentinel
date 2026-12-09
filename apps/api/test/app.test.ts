@@ -106,9 +106,13 @@ function database(): Queryable {
           ] as T[],
         };
       }
+      if (text.includes('FROM alerts') && text.includes('WHERE alert_id = $1')) {
+        return { rows: (values?.[0] === 'BTCUSDT-1' ? [alertRow] : []) as T[] };
+      }
       if (text.includes('count(*) OVER()') && text.includes('FROM alerts')) {
         return { rows: [alertRow] as T[] };
       }
+      if (text.includes('INSERT INTO investigation_requests')) return { rows: [] as T[] };
       if (text.includes('FROM volatility')) return { rows: [volatilityRow] as T[] };
       if (text.includes('FROM candles')) {
         return {
@@ -319,7 +323,7 @@ describe('admin API', () => {
     }
   });
 
-  it('records an approval and defers unbuilt actions honestly', async () => {
+  it('records an approval and queues a manual investigation', async () => {
     const server = await app('a'.repeat(32));
     try {
       const approved = await server.inject({
@@ -335,9 +339,33 @@ describe('admin API', () => {
         method: 'POST',
         url: '/api/admin/investigations',
         headers: { authorization: `Bearer ${'a'.repeat(32)}` },
-        payload: { alertId: 'BTCUSDT-1' },
+        payload: { alertId: 'BTCUSDT-1', requestedBy: 'tester' },
       });
-      expect(manual.statusCode).toBe(501);
+      expect(manual.statusCode).toBe(202);
+      expect(manual.json()).toMatchObject({
+        alertId: 'BTCUSDT-1',
+        alertType: 'open',
+        symbol: 'BTCUSDT',
+        requestedBy: 'tester',
+        trigger: 'manual',
+        source: 'live',
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('returns 404 when a manual investigation names an unknown alert', async () => {
+    const server = await app('a'.repeat(32));
+    try {
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/admin/investigations',
+        headers: { authorization: `Bearer ${'a'.repeat(32)}` },
+        payload: { alertId: 'unknown-alert' },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ error: 'alert_not_found' });
     } finally {
       await server.close();
     }

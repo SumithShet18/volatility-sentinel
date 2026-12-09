@@ -34,6 +34,7 @@
     "dev:producer": "npm run dev -w @volsentry/producer",
     "dev:processor": "npm run dev -w @volsentry/processor",
     "dev:sink": "npm run dev -w @volsentry/sink",
+    "dev:agents": "npm run dev -w @volsentry/agents",
     "dev:api": "npm run dev -w @volsentry/api",
     "dev:web": "npm run dev -w @volsentry/web",
     "build:web": "npm run build -w @volsentry/web",
@@ -41,6 +42,7 @@
     "start:producer": "npm run start -w @volsentry/producer",
     "start:processor": "npm run start -w @volsentry/processor",
     "start:sink": "npm run start -w @volsentry/sink",
+    "start:agents": "npm run start -w @volsentry/agents",
     "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test:coverage"
   },
   "devDependencies": {

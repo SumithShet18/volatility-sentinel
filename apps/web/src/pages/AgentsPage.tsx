@@ -3,6 +3,7 @@ import { Bot, GitBranch, ShieldCheck, Sparkles } from 'lucide-react';
 import { CoinChip } from '../components/CoinChip';
 import { EmptyState, ErrorNotice, Loading, Panel } from '../components/AsyncState';
 import { useApi } from '../hooks/useApi';
+import { useLiveStream } from '../hooks/useLiveStream';
 import { api, type InvestigationDetail } from '../lib/api';
 import { EM_DASH, formatTimestamp } from '../lib/format';
 
@@ -77,6 +78,17 @@ export function AgentsPage() {
     0,
   );
   const thresholds = useApi('thresholds', (signal) => api.thresholds({}, signal), 60_000);
+
+  // A published investigation arrives on the investigations SSE channel; the
+  // list and the open report are refreshed from the API, never from the event.
+  useLiveStream(
+    (event) => {
+      if (event.channel !== 'investigations') return;
+      list.reload();
+      detail.reload();
+    },
+    ['investigations'],
+  );
 
   return (
     <div className="space-y-6">
@@ -346,6 +358,93 @@ export function AgentsPage() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Specialist findings
+                </div>
+                {detail.data.report.findings.length === 0 ? (
+                  <div className="text-[11px] text-slate-500">
+                    No specialist findings were stored for this report.
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {detail.data.report.findings.map((finding) => (
+                      <li
+                        key={finding.agent}
+                        className="rounded-lg border border-slate-800 bg-slate-950/50 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] text-slate-200">
+                            {finding.agent}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500">
+                            confidence {(finding.confidence * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                          {finding.summary}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Historical analogues
+                </div>
+                {detail.data.report.analogues.length === 0 ? (
+                  <div className="text-[11px] text-slate-500">
+                    No comparable closed episode was stored for this report.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[11px] font-mono">
+                      <thead className="text-slate-500">
+                        <tr className="border-b border-slate-800">
+                          <th className="py-1.5 pr-3">Episode</th>
+                          <th className="py-1.5 pr-3">Start</th>
+                          <th className="py-1.5 pr-3">Distance</th>
+                          <th className="py-1.5">1h / 4h / 24h</th>
+                        </tr>
+                      </thead>
+                      <tbody className="text-slate-300">
+                        {detail.data.report.analogues.map((analogue) => (
+                          <tr key={analogue.episodeId} className="border-b border-slate-800/50">
+                            <td className="py-1.5 pr-3">{analogue.episodeId}</td>
+                            <td className="py-1.5 pr-3">{formatTimestamp(analogue.start)}</td>
+                            <td className="py-1.5 pr-3">{analogue.distance}</td>
+                            <td className="py-1.5">
+                              {analogue.forwardReturns.h1 ?? EM_DASH} /{' '}
+                              {analogue.forwardReturns.h4 ?? EM_DASH} /{' '}
+                              {analogue.forwardReturns.h24 ?? EM_DASH}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Recommended actions
+                </div>
+                {detail.data.report.recommendedActions.length === 0 ? (
+                  <div className="text-[11px] text-slate-500">
+                    No monitoring actions were stored for this report.
+                  </div>
+                ) : (
+                  <ul className="list-inside list-disc space-y-1 text-[11px] text-slate-300">
+                    {detail.data.report.recommendedActions.map((action) => (
+                      <li key={action}>{action}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>
