@@ -1,0 +1,35 @@
+{
+  "eventId": "ftx-collapse-2022-11",
+  "asset": "SOLUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:50:08.081Z",
+  "query": "FTX crypto collapse November 2022 Solana SOLUSDT",
+  "window": {
+    "start": "2022-11-06T00:00:00.000Z",
+    "end": "2022-11-14T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2022-11-04T00:00:00.000Z",
+    "end": "2022-11-14T23:59:59.999Z"
+  },
+  "count": 2,
+  "results": [
+    {
+      "title": "Solana Ecosystem Facts Related To FTX Bankruptcy | Solana Media",
+      "url": "https://solana.com/news/solana-facts-ftx-bankruptcy",
+      "domain": "solana.com",
+      "publishedAt": "2022-11-09T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "# Solana Ecosystem Facts Related To FTX Bankruptcy * Solana Foundation had ~$1M in cash or cash equivalents on FTX.com as of 11/6/22 when FTX.com ceased to process withdrawals. This is less than 1% of Solana Foundation’s cash or cash equivalents and as such, the impact on Solana Foundation operations is negligible. * The Solana Foundation had no SOL custodied on FTX.com [...] Solana Foundation asset exposure to FTX/Alameda As of 11/14/22, the Solana Foundation has exposure to the below assets in connection with the transactions with FTX/Alameda specified below. These assets were held on FTX.c…"
+    },
+    {
+      "title": "The Epic Collapse of Sam Bankman-Fried's FTX Exchange: A Crypto Markets Timeline",
+      "url": "https://coindesk.com/markets/2022/11/12/the-epic-collapse-of-sam-bankman-frieds-ftx-exchange-a-crypto-markets-timeline",
+      "domain": "coindesk.com",
+      "publishedAt": "2022-11-12T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "# The Epic Collapse of Sam Bankman-Fried's FTX Exchange: A Crypto Markets Timeline / * Sponsored Sponsored Thought Leadership Expert perspectives from our partnersMedia & Partnership Opportunities Reach the architects of the digital economy Search / en Sign In Sign Up Crypto Stocks CD20 $1,464.54 Down 9.61 percent 9.61%BTC $52,916.77 Down 11.78 percent 11.78%ETH $1,525.33 Down 9.23 percent 9.23%XRP $0.87 Down 6.90 percent 6.90%SOL $64.43 Down 11.13 percent 11.13%HYPE $59.64 Down 10.65 percent 10.65%TRX $0.28 Down 2.63 percent 2.63% Markets [...] Nov. 2:CoinDesk publishes exclusive revealing k…"
+    }
+  ],
+  "reason": null
+}

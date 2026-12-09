@@ -1,0 +1,18 @@
+{
+  "eventId": "calm-control-2022-12",
+  "asset": "ETHUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:50:15.330Z",
+  "query": "crypto market December 2022 Ethereum ETHUSDT",
+  "window": {
+    "start": "2022-12-19T00:00:00.000Z",
+    "end": "2022-12-23T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2022-12-17T00:00:00.000Z",
+    "end": "2022-12-23T23:59:59.999Z"
+  },
+  "count": 0,
+  "results": [],
+  "reason": "provider returned 5 results but none passed the news filters"
+}

@@ -1,0 +1,59 @@
+{
+  "eventId": "luna-collapse-2022-05",
+  "asset": "BTCUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:49:53.568Z",
+  "query": "Terra LUNA crypto collapse May 2022 Bitcoin BTCUSDT",
+  "window": {
+    "start": "2022-05-07T00:00:00.000Z",
+    "end": "2022-05-14T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2022-05-05T00:00:00.000Z",
+    "end": "2022-05-14T23:59:59.999Z"
+  },
+  "count": 5,
+  "results": [
+    {
+      "title": "Terra Luna stablecoin collapse explained: Is this the 2008 financial crash moment of cryptocurrency? | Euronews",
+      "url": "https://euronews.com/2022/05/12/terra-luna-stablecoin-collapse-is-this-the-2008-financial-crash-moment-of-cryptocurrency",
+      "domain": "euronews.com",
+      "publishedAt": "2022-05-12T18:12:32.000Z",
+      "dateResolution": "time",
+      "snippet": "# The stablecoin Terra and Luna crisis has rocked the price of Bitcoin and Tether too. This is how it all unfolded. The two main stablecoins from the crypto project Terra have gone into free fall with some calling the incident a Ponzi scheme akin to collapse of Lehman Brothers which precipitated the 2008 financial crisis. Stablecoins claim to be a relatively safe haven in the highly volatile crypto market. They are meant to be tied to a fiat currency and usually maintain a 1-to-1 peg with the US dollar. But recent events have proven that they are just as volatile as other cryptocurrencies. [.…"
+    },
+    {
+      "title": "Cryptocurrency luna crashes to $0 as UST falls from peg; bitcoin rises",
+      "url": "https://cnbc.com/2022/05/13/cryptocurrency-luna-crashes-to-0-as-ust-falls-from-peg-bitcoin-rises.html",
+      "domain": "cnbc.com",
+      "publishedAt": "2022-05-13T08:12:37.000Z",
+      "dateResolution": "time",
+      "snippet": "What you need to know about the controversial stablecoin that is worrying crypto markets The sister token of controversial stablecoin TerraUSD is now basically worthless. Luna plunged to $0 Friday, according to data from CoinGecko, marking a stunning collapse for a cryptocurrency that at one point was worth more than $100. The demise of controversial stablecoin venture Terra has resulted in a meltdown in the crypto market, which erased billions of dollars in value in a single day. [...] TerraUSD or UST, is supposed to be pegged one-to-one with the U.S. dollar. UST has however lost its peg and…"
+    },
+    {
+      "title": "Crypto crash: Stablecoin collapse sends tokens tumbling",
+      "url": "https://bbc.com/news/technology-61425209",
+      "domain": "bbc.com",
+      "publishedAt": "2022-05-12T14:38:57.000Z",
+      "dateResolution": "time",
+      "snippet": "# Crypto crash: Stablecoin collapse sends tokens tumbling NurPhoto Bitcoin Cryptocurrency markets are being rocked after a popular token lost 99% of its value along with a so-called \"stablecoin\". The Terra Luna token fell from a high of $118 (£96), last month, to $0.09 on Thursday. The collapse was linked to, and made worse by, the fall of its sister token, TerraUSD, which is normally stable. Spooked investors are now pulling out of major cryptocurrencies with values plummeting. [...] ## 'The panics' \"The collapse of TerraUSD has started what we used to call 'the panics', when major financial…"
+    },
+    {
+      "title": "Crypto Prices Stabilizes After Terra, Luna Caused Panic (XDT, BTC, UST) - Bloomberg",
+      "url": "https://bloomberg.com/news/articles/2022-05-12/crypto-market-panic-subsides-as-prices-tether-stabilizes",
+      "domain": "bloomberg.com",
+      "publishedAt": "2022-05-12T17:50:41.000Z",
+      "dateResolution": "time",
+      "snippet": "# Crypto-Market Panic Subsides With Prices, Tether Stabilizing - Bitcoin, other alternative coins stage rally as stocks slump - Secretary Yellen says Terra’s troubles don’t pose bigger risk [...] This article is for subscribers only. On Wednesday, the implosion of the TerraUSD stablecoin kindled wide-spread panic in the crypto space. But 24 hours later, things have calmed down significantly. Terraform Labs halted, restarted and then halted again its Terra blockchain in the wake of the collapse of TerraUSD and its related Luna token. [...] Developers who work on the blockchain said in a tweet …"
+    },
+    {
+      "title": "'Evil genius' may have caused Terra and Luna cryptocurrencies to crash in a 'death spiral' - ABC News",
+      "url": "https://abc.net.au/news/2022-05-13/bitcoin-crypto-terra-ust-luna-stablecoin-evil-genius-plot/101062388",
+      "domain": "abc.net.au",
+      "publishedAt": "2022-05-12T22:24:11.000Z",
+      "dateResolution": "time",
+      "snippet": "# 'Evil genius' may have caused Terra and Luna cryptocurrencies to crash in a 'death spiral' Posted , updated Representations of cryptocurrencies including Bitcoin, Dash, Ethereum, Ripple and Litecoin. A plunge in cryptocurrencies, including Bitcoin, has been exacerbated by the Luna and Terra stablecoin crash.(Reuters: Florence Lo) It's been a stressful week for those who own bitcoin and other cryptocurrencies, as they watched billions of dollars get wiped off the value of their assets. [...] ## Crypto bank run Loading... In theory, they're meant to have a fixed value (around $US1) so they ca…"
+    }
+  ],
+  "reason": null
+}

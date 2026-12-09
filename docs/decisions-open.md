@@ -178,6 +178,15 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** A relative tolerance survives differences in scale between z-scores, ratios and percentages, and a degraded report is more useful than a lost alert.
 - **Impact:** `packages/agents-core/src/guardrails.ts`; `graph/graph.ts`; `packages/config`.
 
+### A21 - Replay always uses committed cassettes; no GDELT runtime
+
+- **Date:** 2026-12-08
+- **Status:** Locked for P3
+- **Question:** Section 7.8 lists Tavily, GDELT and cassettes. Which provider answers in replay, and how are empty cassettes represented?
+- **Assumption:** `NewsProvider` has two runtime implementations, `TavilyProvider` (live primary) and `NewsCassetteProvider` (replay and evaluation). There is no GDELT runtime provider. Any configured provider (`tavily` or `cassette`) selects the cassette in replay mode, so evaluation is deterministic and free; `none` still means no news. The cassette fetch script queries Tavily over the labelled event window with a two-day lead-in, and stores an empty cassette with `count: 0` and a reason when Tavily returns nothing or no key is available.
+- **Rationale:** A single provider interface keeps the tool and guardrails provider-agnostic, and committing empty cassettes makes the absence of evidence explicit rather than silently skipping the event.
+- **Impact:** `packages/agents-core/src/news/`; `eval/news-cassettes/`; `eval/scripts/fetch-news-cassettes.ts`; `packages/config` (`agents.news`).
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

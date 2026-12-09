@@ -1,0 +1,54 @@
+{
+  "events": [
+    {
+      "id": "covid-crash-2020-03",
+      "label": "COVID-19 market crash",
+      "query": "crypto market crash COVID-19 March 2020",
+      "assets": ["BTCUSDT", "ETHUSDT"],
+      "window": {
+        "start": "2020-03-10T00:00:00.000Z",
+        "end": "2020-03-15T23:59:59.999Z"
+      }
+    },
+    {
+      "id": "china-mining-ban-2021-05",
+      "label": "China mining ban and deleveraging",
+      "query": "China crypto mining ban May 2021",
+      "assets": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+      "window": {
+        "start": "2021-05-17T00:00:00.000Z",
+        "end": "2021-05-22T23:59:59.999Z"
+      }
+    },
+    {
+      "id": "luna-collapse-2022-05",
+      "label": "Terra/LUNA collapse",
+      "query": "Terra LUNA crypto collapse May 2022",
+      "assets": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+      "window": {
+        "start": "2022-05-07T00:00:00.000Z",
+        "end": "2022-05-14T23:59:59.999Z"
+      }
+    },
+    {
+      "id": "ftx-collapse-2022-11",
+      "label": "FTX collapse",
+      "query": "FTX crypto collapse November 2022",
+      "assets": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+      "window": {
+        "start": "2022-11-06T00:00:00.000Z",
+        "end": "2022-11-14T23:59:59.999Z"
+      }
+    },
+    {
+      "id": "calm-control-2022-12",
+      "label": "Negative control, calm December",
+      "query": "crypto market December 2022",
+      "assets": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+      "window": {
+        "start": "2022-12-19T00:00:00.000Z",
+        "end": "2022-12-23T23:59:59.999Z"
+      }
+    }
+  ]
+}

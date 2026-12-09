@@ -62,6 +62,52 @@ describe('get_alert_context', () => {
     expect(result.episode?.alertId).toBe('BTCUSDT-open-1');
   });
 
+  it('falls back to the alert fields when an episode row omits them', async () => {
+    const db = scriptedDb([
+      {
+        rows: [
+          {
+            alert_id: 'BTCUSDT-open-1',
+            type: 'open',
+            symbol: 'BTCUSDT',
+            tier: 'High',
+            episode_start: new Date('2022-11-08T12:00:00.000Z'),
+            ts: new Date('2022-11-09T12:00:00.000Z'),
+            vol_15m: 0.004,
+            baseline_mean: 0.001,
+            baseline_std: 0.0005,
+            z: 6,
+            reason: 'High volatility',
+            config_version: 'cfg-1',
+            detector_version: '1.0.0',
+            source: 'replay',
+            episode_alert_id: 'BTCUSDT-open-1',
+            episode_symbol: null,
+            episode_tier: null,
+            episode_max_tier: null,
+            episode_started_at: null,
+            episode_last_alert_at: null,
+            episode_closed_at: null,
+            episode_source: null,
+          },
+        ],
+      },
+    ]);
+
+    const result = await getAlertContextTool.run({}, toolContext(db));
+
+    expect(result.episode).toEqual({
+      alertId: 'BTCUSDT-open-1',
+      symbol: 'BTCUSDT',
+      tier: 'High',
+      maxTier: 'High',
+      startedAt: '2022-11-08T12:00:00.000Z',
+      lastAlertAt: '2022-11-09T12:00:00.000Z',
+      closedAt: null,
+      source: 'replay',
+    });
+  });
+
   it('accepts an explicit alert id and returns a null episode', async () => {
     const db = scriptedDb([
       {
@@ -208,6 +254,14 @@ describe('get_baseline_distribution', () => {
     expect(result.count).toBe(1);
     expect(result.mean).toBe(0.002);
     expect(result.std).toBeNull();
+  });
+
+  it('reports an empty sample when no row falls on the grid', async () => {
+    const db = scriptedDb([{ rows: [] }]);
+
+    const result = await getBaselineDistributionTool.run({}, toolContext(db));
+
+    expect(result).toMatchObject({ points: [], count: 0, mean: null, std: null });
   });
 });
 

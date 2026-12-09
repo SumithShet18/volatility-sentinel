@@ -242,6 +242,109 @@ describe('provider fallback and budgets', () => {
     ]);
     expect(store.reserves).toBe(0);
   });
+
+  it('tries a single provider when primary and fallback are the same', async () => {
+    const store = new MemoryUsageStore();
+    const runner = new AgentRunner({
+      agents: agents({ primaryProvider: 'gemini', fallbackProvider: 'gemini' }),
+      providers: { gemini: adapter('gemini') },
+      usageStore: store,
+      investigationId: 'inv-1',
+      invoke: async () => {
+        throw new Error('gemini unavailable');
+      },
+    });
+
+    const error = await runner
+      .runText({ node: 'reporter', instructions: 'Write.', prompt: 'Report.' })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AllProvidersFailedError);
+    expect((error as AllProvidersFailedError).failures).toHaveLength(1);
+    expect(store.reserves).toBe(1);
+  });
+
+  it('releases the reservation and stops when the wall-clock budget expires', async () => {
+    let budgetNow = 0;
+    const budget = new InvestigationBudget(
+      { maxLlmCalls: 5, maxTokens: 10_000, totalTimeoutMs: 100 },
+      () => budgetNow,
+    );
+    const released: number[] = [];
+    const runner = new AgentRunner({
+      agents: agents(),
+      providers: { gemini: adapter('gemini') },
+      usageStore: {
+        reserve: async () => {
+          budgetNow = 100;
+          return true;
+        },
+        release: async (amountUsd) => {
+          released.push(amountUsd);
+        },
+        commit: async () => {},
+      },
+      budget,
+      clock: () => 0,
+      investigationId: 'inv-1',
+      invoke: async () => success(),
+    });
+
+    await expect(
+      runner.runText({ node: 'reporter', instructions: 'Write.', prompt: 'Report.' }),
+    ).rejects.toMatchObject({ scope: 'time' });
+    expect(released).toEqual([agents().budgets.maxCostPerCallUsd]);
+  });
+
+  it('rethrows an external cancellation without trying the fallback', async () => {
+    const controller = new AbortController();
+    const store = new MemoryUsageStore();
+    const runner = new AgentRunner({
+      agents: agents(),
+      providers: { gemini: adapter('gemini'), openrouter: adapter('openrouter') },
+      usageStore: store,
+      investigationId: 'inv-1',
+      invoke: async () => {
+        controller.abort();
+        throw new Error('cancelled');
+      },
+    });
+
+    await expect(
+      runner.runText({
+        node: 'reporter',
+        instructions: 'Write.',
+        prompt: 'Report.',
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow('cancelled');
+    expect(store.reserves).toBe(1);
+    expect(store.releases).toBe(1);
+  });
+
+  it('uses the fallback model for a judge call and honours an output-token override', async () => {
+    const seen: { model: string; maxOutputTokens: number }[] = [];
+    const runner = new AgentRunner({
+      agents: agents(),
+      providers: { gemini: adapter('gemini'), openrouter: adapter('openrouter') },
+      usageStore: new MemoryUsageStore(),
+      investigationId: 'inv-1',
+      invoke: async ({ adapter: current, modelId, maxOutputTokens }) => {
+        if (current.name === 'gemini') throw new Error('primary down');
+        seen.push({ model: modelId, maxOutputTokens });
+        return success();
+      },
+    });
+
+    await runner.runText({
+      node: 'verifier',
+      instructions: 'Verify.',
+      prompt: 'Check.',
+      role: 'judge',
+      maxOutputTokens: 256,
+    });
+
+    expect(seen).toEqual([{ model: agents().models.openrouter, maxOutputTokens: 256 }]);
+  });
 });
 
 describe('provider adapters', () => {

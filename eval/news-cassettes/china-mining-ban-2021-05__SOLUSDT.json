@@ -1,0 +1,18 @@
+{
+  "eventId": "china-mining-ban-2021-05",
+  "asset": "SOLUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:49:50.534Z",
+  "query": "China crypto mining ban May 2021 Solana SOLUSDT",
+  "window": {
+    "start": "2021-05-17T00:00:00.000Z",
+    "end": "2021-05-22T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2021-05-15T00:00:00.000Z",
+    "end": "2021-05-22T23:59:59.999Z"
+  },
+  "count": 0,
+  "results": [],
+  "reason": "provider returned 4 results but none passed the news filters"
+}

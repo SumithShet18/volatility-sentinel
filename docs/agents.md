@@ -90,10 +90,50 @@ pool that is writable or a superuser (assumption A17).
 
 `grounded_news_search` is opt-in (`agents.news.provider: none` by default). With
 no provider or key it returns `available: false` and a reason; it never invents a
-catalyst. When enabled it queries the configured endpoint as of the alert
+catalyst. When enabled it queries the configured provider as of the alert
 timestamp, drops results that are undated, outside the window, after the alert,
 or carry a non-HTTP URL, and returns only the provider's own metadata as
 sources.
+
+### 3.2 News providers
+
+`grounded_news_search` is a provider interface; the model only sees the
+`provider` field in the result.
+
+| Provider | Used when | Behaviour |
+|---|---|---|
+| `TavilyProvider` | live alerts | `topic: news`, `search_depth: basic`, day-resolution `start_date`/`end_date`, `filter_by_published_date` and `include_published_date`; one credit per call |
+| `NewsCassetteProvider` | every replay run, and explicitly with `NEWS_PROVIDER=cassette` | reads frozen snapshots from `agents.news.cassetteDir` (`eval/news-cassettes`); deterministic and free |
+| no provider | `NEWS_PROVIDER=none` or a missing Tavily key | `available: false`, reason `no grounded news provider is configured` |
+
+There is no GDELT runtime provider. GDELT was considered as a free secondary
+source but is not wired into the service; the cassette path is the reproducible
+source for replay.
+
+The tool applies the same rules to every provider:
+
+- the window is `[alert.ts - windowHours, alert.ts]`, filtered in code;
+- in replay mode a publication date with day resolution is dropped when it
+  equals the alert day, unless the provider supplied a time before `alert.ts`;
+- titles and snippets are stripped of markup and control characters and capped;
+- the asset ticker or name must appear in the title or snippet;
+- duplicate canonical URLs and near-identical titles are removed;
+- results are cached in Postgres by provider, normalised query and exact window
+  (`agents.news.cacheTtlSeconds` for live, no expiry for cassettes);
+- Tavily calls reserve one credit from an atomic daily ledger capped by
+  `agents.news.dailyCreditCap`; a refusal returns `available: false` with reason
+  `daily news credit cap reached`;
+- the caller may share one counter per investigation through
+  `agents.news.maxCallsPerInvestigation`; once it is spent the tool returns
+  `available: false` with reason `per-investigation news call cap reached`;
+- an empty answer is valid: the tool returns `available: true`, no results and a
+  reason, so the report can say "no news evidence found".
+
+The cassette catalogue lives in `eval/news-cassettes/events.json` and covers the
+labelled event windows with an event-specific query. `npm run news:cassettes`
+refreshes it with Tavily, applies the same relevance, URL and duplicate filters
+before writing, and stores an empty cassette with `count: 0` and a recorded
+reason when the provider returns nothing or no result passes the filters.
 
 ## 4. Routing policy
 

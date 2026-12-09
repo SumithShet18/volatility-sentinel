@@ -439,3 +439,99 @@ rejection, delimiter escaping, and risk-adjustment bounds.
 `packages/agents-core/test/graph/graph.test.ts` adds graph-level cases for a
 thrown specialist, an ungrounded summary, trading advice, a fabricated
 citation, an accepted adjustment and a rejected out-of-range adjustment.
+
+## P3.6 - News providers, cassettes, cache and credit cap
+
+### What changed
+
+- **Provider interface.** `packages/agents-core/src/news/` adds a
+  provider-neutral `NewsProvider` contract and `NewsQuery`. The tool only
+  exposes the answering provider in its `provider` field.
+- **Tavily.** `TavilyProvider` is the live primary. It sends `topic: news`,
+  `search_depth: basic`, day-resolution `start_date`/`end_date`,
+  `filter_by_published_date: true` and `include_published_date: true`, and
+  records one credit per call.
+- **Cassettes.** `NewsCassetteProvider` reads `eval/news-cassettes/*.json`. Every
+  replay run uses it automatically when a provider is configured; it is
+  deterministic and free. `eval/news-cassettes/events.json` lists the labelled
+  events and assets. The committed snapshots cover 5 events across 14
+  event/asset pairs.
+- **No GDELT runtime.** The config enum is `tavily | cassette | none`; there is
+  no GDELT provider in the service.
+- **Anchoring and filters.** The tool always uses `[alert.ts - windowHours,
+  alert.ts]`, ignores any `asOf` input for the anchor while recording it as
+  `requestedAsOf`, and drops undated, future, stale, non-HTTP, irrelevant,
+  duplicate-URL and near-duplicate-title results. In replay mode a
+  day-resolution result on the alert day is dropped unless a time before the
+  alert is available. Text is stripped of markup and control characters and
+  wrapped in `<untrusted_data>`.
+- **Cache.** `PostgresNewsCache` keys by provider, normalised query and exact
+  window. Live entries use `agents.news.cacheTtlSeconds`; cassette entries have
+  no expiry. `0009_news.sql` adds `news_cache`.
+- **Credit cap.** `PostgresNewsCreditLedger` reserves a credit atomically against
+  `agents.news.dailyCreditCap` before a Tavily call and releases it on failure.
+  `0009_news.sql` adds `news_credit_usage`. A refusal returns
+  `available: false, reason: "daily news credit cap reached"`.
+- **Per-investigation cap.** The tool accepts a shared budget object and returns
+  `available: false, reason: "per-investigation news call cap reached"` once
+  `agents.news.maxCallsPerInvestigation` is spent. Cache hits do not consume the
+  budget. Creating that object per investigation is P3.7 service wiring.
+- **No evidence is valid.** No provider, a provider outage, an empty cassette or
+  an empty result set all return a schema-valid result; the report can state
+  that no news evidence was found instead of inventing a catalyst.
+- **Cassette script.** `npm run news:cassettes` drives Tavily over each labelled
+  event with a two-day lead-in and an event-specific query, applies the same
+  relevance, URL and duplicate filters before writing, writes one cassette per
+  event/asset, and stores `count: 0` plus a reason when nothing is returned, no
+  key is available, or no result passes the filters.
+- **Limitations.** `docs/limitations.md` records day-resolution dates, cassette
+  coverage, empty committed cassettes pending a key, and the absence of a GDELT
+  runtime provider.
+
+### Verification
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npx vitest run
+Test Files  32 passed (32)
+     Tests  327 passed (327)
+npm run test:coverage
+Statements : 91.53% (1546/1689)
+Branches   : 80.78% (925/1145)
+Functions  : 87.39% (326/373)
+Lines      : 92.71% (1426/1538)
+packages/agents-core/src/tools: 85.67% branches (287/335)
+npm run test:integration
+Test Files  1 passed (1)
+     Tests  7 passed (7)
+```
+
+`packages/agents-core/test/news/filter.test.ts` covers markup and entity
+sanitisation, canonical URLs, relevance aliases, the replay same-day rule,
+window filtering and duplicate removal.
+`packages/agents-core/test/news/providers.test.ts` covers Tavily request flags,
+typed provider failures, date-resolution classification, cassette matching,
+empty cassettes, invalid files, provider selection and the committed cassette
+catalogue.
+`packages/agents-core/test/news/cache.test.ts` covers Postgres and in-memory
+cache TTLs, cached provider reasons, the atomic credit cap and reservation
+release.
+`packages/agents-core/test/tools/news.test.ts` covers the no-provider result,
+live Tavily, replay cassettes, cache hits, the per-investigation call cap,
+cache/ledger outages, budget refusal, provider failure, citation sources,
+prompt-injection handling and the executor contract.
+`packages/agents-core/test/tools/stats.test.ts` covers the descriptive
+statistics, return alignment, percentile edges and timestamp helpers.
+`packages/agents-core/test/provider.test.ts` adds the single-provider,
+wall-clock exhaustion and external-cancellation paths.
+`test/integration/infra.test.ts` adds a real TimescaleDB test for `news_cache`
+and `news_credit_usage`.
+
+The committed cassettes were generated with `TAVILY_API_KEY` set. The 14
+event/asset cassettes contain 12 filtered articles across 4 cassettes and 10
+empty cassettes; each empty cassette records whether the provider returned
+nothing or nothing passed the filters. Empty cassettes are valid no-evidence
+snapshots, not invented news. The evaluation must report the share of cases with
+news evidence.

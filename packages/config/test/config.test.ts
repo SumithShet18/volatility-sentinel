@@ -75,6 +75,10 @@ describe('configuration', () => {
       NEWS_ENDPOINT: 'https://news.example/search',
       NEWS_MAX_RESULTS: '3',
       NEWS_WINDOW_HOURS: '12',
+      NEWS_CASSETTE_DIR: 'eval/test-cassettes',
+      NEWS_CACHE_TTL_SECONDS: '120',
+      NEWS_DAILY_CREDIT_CAP: '7',
+      NEWS_MAX_CALLS_PER_INVESTIGATION: '2',
       TOOL_TIMEOUT_MS: '2500',
       TOOL_STATEMENT_TIMEOUT_MS: '2000',
       GEMINI_API_KEY: 'gemini-key',
@@ -134,6 +138,10 @@ describe('configuration', () => {
       endpoint: 'https://news.example/search',
       maxResults: 3,
       windowHours: 12,
+      cassetteDir: 'eval/test-cassettes',
+      cacheTtlSeconds: 120,
+      dailyCreditCap: 7,
+      maxCallsPerInvestigation: 2,
     });
     expect(config.agents.tools.timeoutMs).toBe(2500);
     expect(config.agents.tools.statementTimeoutMs).toBe(2000);

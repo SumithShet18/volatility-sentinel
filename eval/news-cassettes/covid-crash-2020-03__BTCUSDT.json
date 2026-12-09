@@ -1,0 +1,27 @@
+{
+  "eventId": "covid-crash-2020-03",
+  "asset": "BTCUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:49:34.891Z",
+  "query": "crypto market crash COVID-19 March 2020 Bitcoin BTCUSDT",
+  "window": {
+    "start": "2020-03-10T00:00:00.000Z",
+    "end": "2020-03-15T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2020-03-08T00:00:00.000Z",
+    "end": "2020-03-15T23:59:59.999Z"
+  },
+  "count": 1,
+  "results": [
+    {
+      "title": "Bitcoin loses half of its value in two-day plunge",
+      "url": "https://cnbc.com/2020/03/13/bitcoin-loses-half-of-its-value-in-two-day-plunge.html",
+      "domain": "cnbc.com",
+      "publishedAt": "2020-03-13T20:48:39.000Z",
+      "dateResolution": "time",
+      "snippet": "Bitcoin lost its allure as a safe-haven asset this week. The world's first and most widely held cryptocurrency dropped 50% over the past two days. Bitcoin — sometimes referred to as \"digital gold\" — fell more than 30% Friday to its weakest level since March 2019, according to data from CoinDesk. [...] The digital currency had been trading near the $10,000 level in mid-February. The slide began later in the month alongside global markets reeling from the quickly spreading coronavirus. [...] \"Bitcoin's recent price action is primarily a result of the coronavirus outbreak affecting global market…"
+    }
+  ],
+  "reason": null
+}

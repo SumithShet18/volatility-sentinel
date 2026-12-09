@@ -1,0 +1,51 @@
+{
+  "eventId": "covid-crash-2020-03",
+  "asset": "ETHUSDT",
+  "provider": "tavily",
+  "fetchedAt": "2026-12-08T15:49:39.308Z",
+  "query": "crypto market crash COVID-19 March 2020 Ethereum ETHUSDT",
+  "window": {
+    "start": "2020-03-10T00:00:00.000Z",
+    "end": "2020-03-15T23:59:59.999Z"
+  },
+  "searchWindow": {
+    "start": "2020-03-08T00:00:00.000Z",
+    "end": "2020-03-15T23:59:59.999Z"
+  },
+  "count": 4,
+  "results": [
+    {
+      "title": "The 2020 COVID-19 Crypto Crash: Why Bitcoin and Ethereum Tanked",
+      "url": "https://blog.ueex.com/politics-and-crypto/the-2020-covid-19-crypto-crash-why-bitcoin-and-ethereum-tanked",
+      "domain": "blog.ueex.com",
+      "publishedAt": "2020-03-15T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "Bitcoin crashed 58% from $9,100 to a low of $3,800, while Ethereum dropped 65% from $230 to around $80, aligning with a 34% decline in global stock indices"
+    },
+    {
+      "title": "Black Thursday in March 2020. (a) ∼ 50% ETH price crash (image from...",
+      "url": "https://researchgate.net/figure/Black-Thursday-in-March-2020-a-50-ETH-price-crash-image-from-OnChainFX-b_fig1_333640394",
+      "domain": "researchgate.net",
+      "publishedAt": "2020-03-15T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "Black Thursday in March 2020. (a) ∼ 50% ETH price crash (image from OnChainFX). (b) liquidation price effect on Dai DEX trades (image from dai.stablecoin."
+    },
+    {
+      "title": "March 2020 recap - Crypto corona crisis",
+      "url": "https://nocdn.peakd.com/@erikkl0k/march-2020-recap-crypto-corona-crisis",
+      "domain": "nocdn.peakd.com",
+      "publishedAt": "2020-03-15T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "Looking at the prices of the individual currencies, Bitcoin went down from $8,800 to $6,300 this month. The price of Ethereum went down even more, from $228 to"
+    },
+    {
+      "title": "Historical Snapshot - 13 March 2020 | CoinMarketCap",
+      "url": "https://coinmarketcap.com/historical/20200313",
+      "domain": "coinmarketcap.com",
+      "publishedAt": "2020-03-13T00:00:00.000Z",
+      "dateResolution": "time",
+      "snippet": "# Historical Snapshot - 13 March 2020 | Rank | Name | Symbol | Market Cap | Price | Circulating Supply | volume (24h) | % 1h | % 24h | % 7d | | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | | 1 | Image 42: BitcoinBTCBitcoin | BTC | $101,644,613,038.34 | $5,563.71 | 18,269,225 BTC | $74,156,772,074.96 | -1.03% | 7.48% | -38.92% | | 2 | Image 43: EthereumETHEthereum | ETH | $14,663,417,618.47 | $133.20 | 110,084,224 ETH | $27,864,623,060.66 | -0.29% | 13.84% | -44.82% | [...] | 3 | Image 44: XRPXRPXRP | XRP | $6,982,495,632.44 | $0.1594 | 43,818,008,717 XRP | $5,160,523,077.12 | -…"
+    }
+  ],
+  "reason": null
+}

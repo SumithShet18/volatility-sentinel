@@ -14,8 +14,13 @@ export default defineConfig({
       thresholds: {
         lines: 80,
         functions: 80,
-        branches: 75,
+        branches: 80,
         statements: 80,
+        // The deterministic tools are the safety-critical surface: every
+        // filter, fallback and failure branch must be exercised.
+        'packages/agents-core/src/tools/**': {
+          branches: 85,
+        },
       },
     },
   },

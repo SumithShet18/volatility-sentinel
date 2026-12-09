@@ -10,7 +10,7 @@ const symbolSchema = z.enum(symbols);
 const logLevelSchema = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 const envSchema = z.enum(['development', 'test', 'production']);
 const providerSchema = z.enum(['gemini', 'openrouter']);
-const newsProviderSchema = z.enum(['tavily', 'none']);
+const newsProviderSchema = z.enum(['tavily', 'cassette', 'none']);
 
 const modelPricingSchema = z.object({
   inputPerMillionUsd: z.number().nonnegative(),
@@ -126,6 +126,14 @@ export const configSchema = z
         endpoint: urlString,
         maxResults: z.number().int().positive(),
         windowHours: z.number().int().positive(),
+        /** Directory of frozen replay snapshots, relative to the repo root. */
+        cassetteDir: z.string().min(1),
+        /** TTL for live Tavily entries; cassette entries never expire. */
+        cacheTtlSeconds: z.number().int().positive(),
+        /** Maximum paid news calls per UTC day. */
+        dailyCreditCap: z.number().int().positive(),
+        /** Maximum news provider calls inside one investigation. */
+        maxCallsPerInvestigation: z.number().int().positive(),
       }),
       routing: z.object({
         /** Elevated tier selects the Market Analyst only above this volume ratio. */
@@ -290,11 +298,11 @@ export const configSchema = z
       }
     }
 
-    if (config.agents.news.provider !== 'none' && !config.agents.secrets.tavilyApiKey) {
+    if (config.agents.news.provider === 'tavily' && !config.agents.secrets.tavilyApiKey) {
       ctx.addIssue({
         code: 'custom',
         path: ['agents', 'news', 'provider'],
-        message: 'a news provider requires agents.secrets.tavilyApiKey',
+        message: 'the tavily news provider requires agents.secrets.tavilyApiKey',
       });
     }
 
@@ -454,6 +462,22 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'NEWS_ENDPOINT', ['agents', 'news', 'endpoint']);
   setFromEnv(root, env, 'NEWS_MAX_RESULTS', ['agents', 'news', 'maxResults'], parseNumber);
   setFromEnv(root, env, 'NEWS_WINDOW_HOURS', ['agents', 'news', 'windowHours'], parseNumber);
+  setFromEnv(root, env, 'NEWS_CASSETTE_DIR', ['agents', 'news', 'cassetteDir']);
+  setFromEnv(
+    root,
+    env,
+    'NEWS_CACHE_TTL_SECONDS',
+    ['agents', 'news', 'cacheTtlSeconds'],
+    parseNumber,
+  );
+  setFromEnv(root, env, 'NEWS_DAILY_CREDIT_CAP', ['agents', 'news', 'dailyCreditCap'], parseNumber);
+  setFromEnv(
+    root,
+    env,
+    'NEWS_MAX_CALLS_PER_INVESTIGATION',
+    ['agents', 'news', 'maxCallsPerInvestigation'],
+    parseNumber,
+  );
   setFromEnv(root, env, 'TOOL_TIMEOUT_MS', ['agents', 'tools', 'timeoutMs'], parseNumber);
   setFromEnv(
     root,

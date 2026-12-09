@@ -2,6 +2,9 @@ import type { z } from 'zod';
 import type { AppConfig } from '@volsentry/config';
 import type { Symbol, Tier, Source } from '@volsentry/schemas';
 import type { Queryable } from '../usage.js';
+import type { NewsCache } from '../news/cache.js';
+import type { NewsCreditLedger } from '../news/credits.js';
+import type { NewsProvider } from '../news/types.js';
 import { hashToolOutput } from './stats.js';
 
 export const toolNames = [
@@ -41,6 +44,21 @@ export interface ToolContext {
   fetch?: typeof fetch;
   /** Set by the executor so network tools can cancel. */
   signal?: AbortSignal;
+  /**
+   * News infrastructure. The tool database is SELECT-only, so the cache and
+   * credit ledger are injected from the writable service connection.
+   */
+  news?: {
+    provider?: NewsProvider;
+    cache?: NewsCache;
+    credits?: NewsCreditLedger;
+    /**
+     * Per-investigation provider-call allowance. The service creates one
+     * object per investigation and shares it across every specialist run.
+     */
+    budget?: { remaining: number };
+    now?: () => Date;
+  };
 }
 
 export interface ToolDefinition<I, O> {

@@ -11,6 +11,8 @@ import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import {
   PostgresHandoffStore,
   PostgresPlanStore,
+  PostgresNewsCache,
+  PostgresNewsCreditLedger,
   PostgresTraceStore,
   PostgresUsageStore,
   buildInvestigationGraph,
@@ -108,7 +110,7 @@ describe('Testcontainers infrastructure', () => {
       FROM unnest(ARRAY[
         'agent_plans', 'agent_traces', 'handoffs', 'llm_usage',
         'daily_llm_cost', 'investigation_requests', 'investigations',
-        'archive_files'
+        'archive_files', 'news_cache', 'news_credit_usage'
       ]) AS name
     `);
     for (const table of tables.rows) {
@@ -243,6 +245,55 @@ describe('Testcontainers infrastructure', () => {
 
     await database.query('DELETE FROM daily_llm_cost WHERE day = $1::date', [day]);
     await database.query('DELETE FROM llm_usage WHERE investigation_id = $1', ['inv-ledger']);
+  });
+
+  it('caches news results and enforces the daily credit cap in Postgres', async () => {
+    const database = requireValue(pool, 'pool');
+    const day = '2026-12-07';
+    await database.query('DELETE FROM news_cache WHERE query_key = $1', ['integration news']);
+    await database.query('DELETE FROM news_credit_usage WHERE day = $1::date', [day]);
+
+    const cache = new PostgresNewsCache(database);
+    const key = {
+      provider: 'tavily' as const,
+      query: 'Integration   News',
+      windowStart: `${day}T00:00:00.000Z`,
+      windowEnd: `${day}T12:00:00.000Z`,
+    };
+    const entry = {
+      articles: [
+        {
+          title: 'Exchange halts withdrawals',
+          url: 'https://news.example/integration',
+          domain: 'news.example',
+          publishedAt: `${day}T09:00:00.000Z`,
+          dateResolution: 'time' as const,
+          snippet: 'BTC traders react.',
+        },
+      ],
+      droppedUnverified: 1,
+      fetchedAt: `${day}T12:01:00.000Z`,
+      reason: null,
+    };
+
+    expect(await cache.get(key, new Date(`${day}T12:05:00.000Z`))).toBeNull();
+    await cache.put(key, entry, 60, new Date(`${day}T12:00:00.000Z`));
+    expect(await cache.get(key, new Date(`${day}T12:00:30.000Z`))).toEqual(entry);
+    expect(await cache.get(key, new Date(`${day}T12:01:01.000Z`))).toBeNull();
+
+    await cache.put(key, entry, null, new Date(`${day}T12:00:00.000Z`));
+    expect(await cache.get(key, new Date('2030-01-01T00:00:00.000Z'))).toEqual(entry);
+
+    const credits = new PostgresNewsCreditLedger(database);
+    const at = new Date(`${day}T12:00:00.000Z`);
+    expect(await credits.reserve(1, 2, at)).toBe(true);
+    expect(await credits.reserve(1, 2, at)).toBe(true);
+    expect(await credits.reserve(1, 2, at)).toBe(false);
+    await credits.release(1, at);
+    expect(await credits.reserve(1, 2, at)).toBe(true);
+
+    await database.query('DELETE FROM news_cache WHERE query_key = $1', ['integration news']);
+    await database.query('DELETE FROM news_credit_usage WHERE day = $1::date', [day]);
   });
 
   it('creates and consumes through a real Kafka broker', async () => {

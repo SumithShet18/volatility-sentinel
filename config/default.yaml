@@ -107,10 +107,21 @@ agents:
   news:
     # Grounded search is opt-in: without a configured provider the News agent
     # reports "news unavailable" instead of guessing catalysts.
+    # provider: tavily (live), cassette (replay/evaluation), none
     provider: none
     endpoint: https://api.tavily.com/search
     maxResults: 5
     windowHours: 24
+    # Frozen Tavily snapshots for replay and evaluation. Relative paths are
+    # resolved from the repository root.
+    cassetteDir: eval/news-cassettes
+    # Live Tavily entries expire; cassette entries are cached without expiry.
+    cacheTtlSeconds: 3600
+    # Hard cap on paid news calls per UTC day. One basic Tavily search = 1 credit.
+    dailyCreditCap: 100
+    # Cap on news provider calls inside a single investigation, including
+    # re-checks and any future follow-up calls.
+    maxCallsPerInvestigation: 3
   routing:
     # Elevated tier selects the Market Analyst only when volume is at least this
     # multiple of the trailing baseline.

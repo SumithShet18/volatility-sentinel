@@ -274,15 +274,15 @@ describe('lookahead guard', () => {
         JSON.stringify({
           results: [
             {
-              title: 'Before',
+              title: 'Bitcoin before',
               url: 'https://news.example/before',
-              content: 'Known before the alert.',
+              content: 'BTC known before the alert.',
               published_date: before(30).toISOString(),
             },
             {
-              title: 'After',
+              title: 'Bitcoin after',
               url: 'https://news.example/after',
-              content: 'Only known after the alert.',
+              content: 'BTC only known after the alert.',
               published_date: after(30).toISOString(),
             },
           ],
@@ -294,14 +294,16 @@ describe('lookahead guard', () => {
       {},
       toolContext(
         scriptedDb([]),
-        { fetch: fetchStub },
+        { fetch: fetchStub, alert: { ...defaultAlert, source: 'live' } },
         {
           NEWS_PROVIDER: 'tavily',
           TAVILY_API_KEY: 'tvly-test',
         },
       ),
     );
-    expect(result.results.map((item) => item.title)).toEqual(['Before']);
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0]?.title).toContain('Bitcoin before');
+    expect(result.results[0]?.title).toContain('<untrusted_data>');
     expect(result.droppedUnverified).toBe(1);
   });
 
