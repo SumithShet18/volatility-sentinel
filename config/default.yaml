@@ -127,6 +127,17 @@ agents:
     # Cap on news provider calls inside a single investigation, including
     # re-checks and any future follow-up calls.
     maxCallsPerInvestigation: 3
+    # Read-time filters. The limits below bound how much untrusted provider text
+    # can reach a prompt or a report, and how similar two titles must be before
+    # one of them is treated as a duplicate.
+    filter:
+      maxTextChars: 600
+      maxTitleChars: 200
+      titleSimilarity: 0.8
+    cassette:
+      # How far before an event window the cassette fetch script searches, so
+      # articles published shortly before the event are available.
+      leadInDays: 2
   routing:
     # Elevated tier selects the Market Analyst only when volume is at least this
     # multiple of the trailing baseline.

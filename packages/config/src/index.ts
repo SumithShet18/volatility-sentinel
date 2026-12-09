@@ -139,6 +139,19 @@ export const configSchema = z
         dailyCreditCap: z.number().int().positive(),
         /** Maximum news provider calls inside one investigation. */
         maxCallsPerInvestigation: z.number().int().positive(),
+        /** Read-time filters applied to every provider article. */
+        filter: z.object({
+          /** Maximum characters kept from a snippet. */
+          maxTextChars: z.number().int().positive(),
+          /** Maximum characters kept from a title. */
+          maxTitleChars: z.number().int().positive(),
+          /** Title similarity at which one article counts as a duplicate. */
+          titleSimilarity: z.number().min(0).max(1),
+        }),
+        cassette: z.object({
+          /** Days searched before an event window when fetching cassettes. */
+          leadInDays: z.number().int().nonnegative(),
+        }),
       }),
       routing: z.object({
         /** Elevated tier selects the Market Analyst only above this volume ratio. */
@@ -492,6 +505,34 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
     env,
     'NEWS_MAX_CALLS_PER_INVESTIGATION',
     ['agents', 'news', 'maxCallsPerInvestigation'],
+    parseNumber,
+  );
+  setFromEnv(
+    root,
+    env,
+    'NEWS_FILTER_MAX_TEXT_CHARS',
+    ['agents', 'news', 'filter', 'maxTextChars'],
+    parseNumber,
+  );
+  setFromEnv(
+    root,
+    env,
+    'NEWS_FILTER_MAX_TITLE_CHARS',
+    ['agents', 'news', 'filter', 'maxTitleChars'],
+    parseNumber,
+  );
+  setFromEnv(
+    root,
+    env,
+    'NEWS_FILTER_TITLE_SIMILARITY',
+    ['agents', 'news', 'filter', 'titleSimilarity'],
+    parseNumber,
+  );
+  setFromEnv(
+    root,
+    env,
+    'NEWS_CASSETTE_LEAD_IN_DAYS',
+    ['agents', 'news', 'cassette', 'leadInDays'],
     parseNumber,
   );
   setFromEnv(root, env, 'TOOL_TIMEOUT_MS', ['agents', 'tools', 'timeoutMs'], parseNumber);

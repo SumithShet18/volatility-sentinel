@@ -29,7 +29,9 @@ export {
   type FilterOptions,
   type FilterResult,
   type FilteredNewsArticle,
+  type NewsFilterLimits,
 } from './filter.js';
+export { SingleFlight, type SingleFlightOutcome } from './single-flight.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 

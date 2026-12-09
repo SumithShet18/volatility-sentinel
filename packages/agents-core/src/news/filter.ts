@@ -1,10 +1,6 @@
 import { utcDay } from '../usage.js';
 import type { NewsArticle, NewsMode } from './types.js';
 
-const MAX_TEXT = 600;
-const MAX_TITLE = 200;
-const TITLE_SIMILARITY = 0.8;
-
 /**
  * Asset names and tickers used by the relevance filter. A result must mention
  * one of these in its title or snippet; this prevents a generic market story
@@ -44,9 +40,9 @@ function decodeEntities(value: string): string {
 /**
  * Removes markup and control characters, decodes common entities and caps the
  * length. News text is always untrusted; this runs before it is quoted into a
- * prompt or stored in a report.
+ * prompt or stored in a report. The length cap comes from configuration.
  */
-export function sanitiseExternalText(value: string, maxLength = MAX_TEXT): string {
+export function sanitiseExternalText(value: string, maxLength: number): string {
   const withoutBlocks = value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
   const withoutTags = withoutBlocks.replace(/<\/?[a-z][^>]*>/gi, ' ');
   const decoded = decodeEntities(withoutTags);
@@ -113,7 +109,17 @@ function jaccard(left: Set<string>, right: Set<string>): number {
   return intersection / (left.size + right.size - intersection);
 }
 
-export interface FilterOptions {
+/** The read-time limits applied to provider articles; all come from config. */
+export interface NewsFilterLimits {
+  /** Maximum characters kept from a snippet. */
+  maxTextChars: number;
+  /** Maximum characters kept from a title. */
+  maxTitleChars: number;
+  /** Title similarity at which one article counts as a duplicate. */
+  titleSimilarity: number;
+}
+
+export interface FilterOptions extends NewsFilterLimits {
   asset: string;
   asOf: string;
   windowStart: string;
@@ -153,8 +159,8 @@ export function filterNewsArticles(
   let dropped = 0;
 
   for (const article of articles) {
-    const title = sanitiseExternalText(article.title, MAX_TITLE);
-    const snippet = sanitiseExternalText(article.snippet);
+    const title = sanitiseExternalText(article.title, options.maxTitleChars);
+    const snippet = sanitiseExternalText(article.snippet, options.maxTextChars);
     const canonical = canonicalUrl(article.url);
     const publishedMs = article.publishedAt === null ? Number.NaN : Date.parse(article.publishedAt);
 
@@ -192,7 +198,7 @@ export function filterNewsArticles(
     }
 
     const tokens = titleTokens(title);
-    if (seenTitles.some((seen) => jaccard(seen, tokens) >= TITLE_SIMILARITY)) {
+    if (seenTitles.some((seen) => jaccard(seen, tokens) >= options.titleSimilarity)) {
       dropped += 1;
       continue;
     }

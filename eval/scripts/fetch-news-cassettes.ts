@@ -21,8 +21,6 @@ const envPath = fileURLToPath(new URL('../../.env', import.meta.url));
 // their runtime, and a real environment variable always wins.
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
-const LEAD_IN_DAYS = 2;
-
 const ASSET_QUERY_NAMES: Record<string, string> = {
   BTCUSDT: 'Bitcoin',
   ETHUSDT: 'Ethereum',
@@ -106,6 +104,7 @@ async function main(): Promise<void> {
 
   const catalogue = catalogueSchema.parse(JSON.parse(readFileSync(eventsPath, 'utf8')));
   const config = loadConfig({ path: configPath });
+  const leadInDays = config.agents.news.cassette.leadInDays;
   const apiKey = config.agents.secrets.tavilyApiKey;
   if (apiKey === undefined && !allowEmpty) {
     throw new Error(
@@ -122,7 +121,7 @@ async function main(): Promise<void> {
 
   for (const event of catalogue.events) {
     const searchWindow = {
-      start: new Date(Date.parse(event.window.start) - LEAD_IN_DAYS * 86_400_000).toISOString(),
+      start: new Date(Date.parse(event.window.start) - leadInDays * 86_400_000).toISOString(),
       end: event.window.end,
     };
 
@@ -168,6 +167,7 @@ async function main(): Promise<void> {
               asOf: searchWindow.end,
               windowStart: searchWindow.start,
               mode: 'live',
+              ...config.agents.news.filter,
             });
       const articles = filtered?.articles ?? [];
       if (reason === null) {

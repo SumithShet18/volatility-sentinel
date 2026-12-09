@@ -3,10 +3,26 @@ import { isoTimestampSchema, symbolSchema, urlSchema } from '@volsentry/schemas'
 import { quoteUntrusted } from '../guardrails.js';
 import { buildNewsQuery, selectNewsProvider } from '../news/index.js';
 import { filterNewsArticles } from '../news/filter.js';
+import { normaliseQuery } from '../news/cache.js';
+import { SingleFlight } from '../news/single-flight.js';
 import type { NewsMode, NewsProviderResult, NewsQuery } from '../news/types.js';
 import { defineTool } from './types.js';
 
 export { sanitiseExternalText } from '../news/filter.js';
+
+/**
+ * Live searches for the same provider, query and window share one paid
+ * provider call. The follower is told it did not lead, so it never reports a
+ * credit it did not spend.
+ */
+const liveSearches = new SingleFlight<LiveSearchOutcome>();
+
+interface LiveSearchOutcome {
+  /** The provider result, or null when the search could not run. */
+  result: NewsProviderResult | null;
+  /** Why the search could not run. */
+  reason: string | null;
+}
 
 const inputSchema = z
   .object({
@@ -117,6 +133,22 @@ export const groundedNewsSearchTool = defineTool({
     const cache = ctx.news?.cache;
     const credits = ctx.news?.credits;
 
+    // Fail closed: a paid live search must never run without the cache that
+    // deduplicates it and the ledger that reserves its credit.
+    if (provider.id === 'tavily' && (cache === undefined || credits === undefined)) {
+      return {
+        ...base,
+        available: false,
+        provider: provider.id,
+        results: [],
+        sources: [],
+        droppedUnverified: 0,
+        cacheHit: false,
+        credits: 0,
+        reason: 'live news search requires a news cache and credit ledger',
+      };
+    }
+
     let result: NewsProviderResult | undefined;
     let cacheHit = false;
 
@@ -140,7 +172,6 @@ export const groundedNewsSearchTool = defineTool({
       }
     }
 
-    let reserved = 0;
     if (result === undefined) {
       const budget = ctx.news?.budget;
       if (budget !== undefined && budget.remaining <= 0) {
@@ -159,45 +190,69 @@ export const groundedNewsSearchTool = defineTool({
       if (budget !== undefined) budget.remaining -= 1;
     }
 
-    if (result === undefined && provider.id === 'tavily' && credits !== undefined) {
-      try {
-        const allowed = await credits.reserve(1, settings.dailyCreditCap, now());
-        if (!allowed) {
+    let chargedCredits = 0;
+    if (result === undefined) {
+      const search = async (): Promise<LiveSearchOutcome> => {
+        let reserved = 0;
+        if (provider.id === 'tavily' && credits !== undefined) {
+          try {
+            const allowed = await credits.reserve(1, settings.dailyCreditCap, now());
+            if (!allowed) {
+              return { result: null, reason: 'daily news credit cap reached' };
+            }
+            reserved = 1;
+          } catch (error) {
+            return {
+              result: null,
+              reason: `news budget unavailable: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            };
+          }
+        }
+
+        let searched: NewsProviderResult;
+        try {
+          searched = await provider.search(query, ctx.signal);
+        } catch (error) {
+          if (reserved > 0 && credits !== undefined) {
+            await credits.release(reserved, now()).catch(() => {});
+          }
           return {
-            ...base,
-            available: false,
-            provider: provider.id,
-            results: [],
-            sources: [],
-            droppedUnverified: 0,
-            cacheHit: false,
-            credits: 0,
-            reason: 'daily news credit cap reached',
+            result: null,
+            reason: `news provider unavailable: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
           };
         }
-        reserved = 1;
-      } catch (error) {
-        return {
-          ...base,
-          available: false,
-          provider: provider.id,
-          results: [],
-          sources: [],
-          droppedUnverified: 0,
-          cacheHit: false,
-          credits: 0,
-          reason: `news budget unavailable: ${error instanceof Error ? error.message : String(error)}`,
-        };
-      }
-    }
 
-    if (result === undefined) {
-      try {
-        result = await provider.search(query, ctx.signal);
-      } catch (error) {
-        if (reserved > 0 && credits !== undefined) {
+        if (reserved > 0 && searched.credits === 0 && credits !== undefined) {
           await credits.release(reserved, now()).catch(() => {});
         }
+
+        if (searched.available && cache !== undefined) {
+          await cache
+            .put(
+              cacheKey,
+              {
+                articles: searched.articles,
+                droppedUnverified: searched.droppedUnverified,
+                fetchedAt: searched.fetchedAt,
+                reason: searched.reason,
+              },
+              provider.id === 'cassette' ? null : settings.cacheTtlSeconds,
+              now(),
+            )
+            .catch(() => {});
+        }
+
+        return { result: searched, reason: null };
+      };
+
+      const flightKey = [provider.id, normaliseQuery(queryText), windowStart, asOf].join('\u0000');
+      const outcome = await liveSearches.run(flightKey, search);
+
+      if (outcome.value.result === null) {
         return {
           ...base,
           available: false,
@@ -207,35 +262,17 @@ export const groundedNewsSearchTool = defineTool({
           droppedUnverified: 0,
           cacheHit: false,
           credits: 0,
-          reason: `news provider unavailable: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          reason: outcome.value.reason ?? 'news evidence is unavailable',
         };
       }
 
-      if (reserved > 0 && result.credits === 0 && credits !== undefined) {
-        await credits.release(reserved, now()).catch(() => {});
-      }
-
-      if (result.available && cache !== undefined) {
-        await cache
-          .put(
-            cacheKey,
-            {
-              articles: result.articles,
-              droppedUnverified: result.droppedUnverified,
-              fetchedAt: result.fetchedAt,
-              reason: result.reason,
-            },
-            provider.id === 'cassette' ? null : settings.cacheTtlSeconds,
-            now(),
-          )
-          .catch(() => {});
-      }
+      result = outcome.value.result;
+      // Only the caller that ran the provider call can have spent a credit.
+      chargedCredits = outcome.leader ? result.credits : 0;
     }
 
     if (cacheHit) ctx.news?.onCacheHit?.();
-    if (result.credits > 0) ctx.news?.onCredit?.(result.credits);
+    if (chargedCredits > 0) ctx.news?.onCredit?.(chargedCredits);
 
     if (!result.available) {
       return {
@@ -246,7 +283,7 @@ export const groundedNewsSearchTool = defineTool({
         sources: [],
         droppedUnverified: result.droppedUnverified,
         cacheHit,
-        credits: result.credits,
+        credits: chargedCredits,
         reason: result.reason ?? 'news evidence is unavailable',
       };
     }
@@ -256,6 +293,7 @@ export const groundedNewsSearchTool = defineTool({
       asOf,
       windowStart,
       mode,
+      ...settings.filter,
     });
     const results = filtered.articles.map((article) => ({
       title: quoteUntrusted(article.title),
@@ -278,7 +316,7 @@ export const groundedNewsSearchTool = defineTool({
       })),
       droppedUnverified: result.droppedUnverified + filtered.dropped,
       cacheHit,
-      credits: result.credits,
+      credits: chargedCredits,
       reason:
         results.length === 0 ? (result.reason ?? 'no relevant news evidence in the window') : null,
     };

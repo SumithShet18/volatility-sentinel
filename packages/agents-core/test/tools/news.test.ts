@@ -66,6 +66,14 @@ function cassetteProvider(results: unknown[]): NewsProvider {
   });
 }
 
+/** A live Tavily search only runs when the cache and the ledger are present. */
+function liveNewsInfrastructure(): {
+  cache: InMemoryNewsCache;
+  credits: InMemoryNewsCreditLedger;
+} {
+  return { cache: new InMemoryNewsCache(), credits: new InMemoryNewsCreditLedger() };
+}
+
 describe('grounded_news_search', () => {
   it('reports news unavailable when no provider is configured', async () => {
     const result = await groundedNewsSearchTool.run(
@@ -86,11 +94,89 @@ describe('grounded_news_search', () => {
     expect(result.asOf).toBe('2022-11-09T12:00:00.000Z');
   });
 
-  it('anchors a live Tavily search to the alert timestamp', async () => {
+  it('fails closed when live Tavily has no news cache', async () => {
     const captured: Captured[] = [];
     const ctx = toolContext(
       scriptedDb([]),
-      { fetch: fetchReturning({ results: [] }, captured), alert: liveAlert },
+      {
+        fetch: fetchReturning({ results: [] }, captured),
+        alert: liveAlert,
+        news: { credits: new InMemoryNewsCreditLedger() },
+      },
+      tavilyEnv,
+    );
+
+    const result = await groundedNewsSearchTool.run({}, ctx);
+
+    expect(captured).toHaveLength(0);
+    expect(result).toMatchObject({
+      available: false,
+      provider: 'tavily',
+      results: [],
+      cacheHit: false,
+      credits: 0,
+    });
+    expect(result.reason).toMatch(/cache/);
+  });
+
+  it('fails closed when live Tavily has no credit ledger', async () => {
+    const captured: Captured[] = [];
+    const ctx = toolContext(
+      scriptedDb([]),
+      {
+        fetch: fetchReturning({ results: [] }, captured),
+        alert: liveAlert,
+        news: { cache: new InMemoryNewsCache() },
+      },
+      tavilyEnv,
+    );
+
+    const result = await groundedNewsSearchTool.run({}, ctx);
+
+    expect(captured).toHaveLength(0);
+    expect(result).toMatchObject({
+      available: false,
+      provider: 'tavily',
+      results: [],
+      cacheHit: false,
+      credits: 0,
+    });
+    expect(result.reason).toMatch(/ledger/);
+  });
+
+  it('shares one paid provider call between concurrent identical live searches', async () => {
+    const captured: Captured[] = [];
+    const { cache, credits } = liveNewsInfrastructure();
+    const ctx = toolContext(
+      scriptedDb([]),
+      {
+        fetch: fetchReturning({ results: [] }, captured),
+        alert: liveAlert,
+        news: { cache, credits },
+      },
+      tavilyEnv,
+    );
+
+    const [first, second] = await Promise.all([
+      groundedNewsSearchTool.run({}, ctx),
+      groundedNewsSearchTool.run({}, ctx),
+    ]);
+
+    expect(captured).toHaveLength(1);
+    expect(credits.creditsUsed()).toBe(1);
+    expect(first.credits + second.credits).toBe(1);
+  });
+
+  it('anchors a live Tavily search to the alert timestamp', async () => {
+    const captured: Captured[] = [];
+    const { cache, credits } = liveNewsInfrastructure();
+    const ctx = toolContext(
+      scriptedDb([]),
+      {
+        fetch: fetchReturning({ results: [] }, captured),
+        alert: liveAlert,
+        news: { cache, credits },
+      },
       tavilyEnv,
     );
 
@@ -173,9 +259,14 @@ describe('grounded_news_search', () => {
         },
       ],
     };
+    const { cache, credits } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
-      { fetch: fetchReturning(payload), alert: liveAlert },
+      {
+        fetch: fetchReturning(payload),
+        alert: liveAlert,
+        news: { cache, credits },
+      },
       tavilyEnv,
     );
 
@@ -266,6 +357,7 @@ describe('grounded_news_search', () => {
   it('serves a repeated query from the cache without another provider call', async () => {
     const captured: Captured[] = [];
     const cache = new InMemoryNewsCache();
+    const credits = new InMemoryNewsCreditLedger();
     const budget = { remaining: 1 };
     const ctx = toolContext(
       scriptedDb([]),
@@ -284,7 +376,7 @@ describe('grounded_news_search', () => {
           },
           captured,
         ),
-        news: { cache, budget, now: () => new Date('2022-11-09T12:05:00.000Z') },
+        news: { cache, credits, budget, now: () => new Date('2022-11-09T12:05:00.000Z') },
       },
       tavilyEnv,
     );
@@ -340,12 +432,14 @@ describe('grounded_news_search', () => {
   });
 
   it('reports an unavailable budget when the credit ledger fails', async () => {
+    const { cache } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
       {
         alert: liveAlert,
         fetch: fetchReturning({ results: [] }),
         news: {
+          cache,
           credits: {
             reserve: async () => {
               throw new Error('ledger down');
@@ -454,6 +548,7 @@ describe('grounded_news_search', () => {
     let requests = 0;
     const ledger = new InMemoryNewsCreditLedger();
     await ledger.reserve(100, 100);
+    const { cache } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
       {
@@ -462,7 +557,7 @@ describe('grounded_news_search', () => {
           requests += 1;
           return fetchReturning({ results: [] }, captured)(url, init);
         }) as typeof fetch,
-        news: { credits: ledger },
+        news: { cache, credits: ledger },
       },
       tavilyEnv,
     );
@@ -480,12 +575,13 @@ describe('grounded_news_search', () => {
 
   it('releases the credit when the provider fails and reports unavailable', async () => {
     const ledger = new InMemoryNewsCreditLedger();
+    const { cache } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
       {
         alert: liveAlert,
         fetch: fetchReturning({}, [], 503),
-        news: { credits: ledger },
+        news: { cache, credits: ledger },
       },
       tavilyEnv,
     );
@@ -498,9 +594,14 @@ describe('grounded_news_search', () => {
   });
 
   it('records the requested as-of without moving the anchor', async () => {
+    const { cache, credits } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
-      { fetch: fetchReturning({ results: [] }), alert: liveAlert },
+      {
+        fetch: fetchReturning({ results: [] }),
+        alert: liveAlert,
+        news: { cache, credits },
+      },
       tavilyEnv,
     );
 
@@ -511,9 +612,14 @@ describe('grounded_news_search', () => {
   });
 
   it('returns a valid unavailable output through the executor instead of throwing', async () => {
+    const { cache, credits } = liveNewsInfrastructure();
     const ctx = toolContext(
       scriptedDb([]),
-      { fetch: fetchReturning({}, [], 500), alert: liveAlert },
+      {
+        fetch: fetchReturning({}, [], 500),
+        alert: liveAlert,
+        news: { cache, credits },
+      },
       tavilyEnv,
     );
     const execution = await executeTool(groundedNewsSearchTool, {}, ctx);

@@ -33,6 +33,12 @@ describe('configuration', () => {
     expect(config.runtime.replayMode).toBe(false);
     expect(config.telegram.enabled).toBe(false);
     expect(config.agents.secrets).toEqual({});
+    expect(config.agents.news.filter).toEqual({
+      maxTextChars: 600,
+      maxTitleChars: 200,
+      titleSimilarity: 0.8,
+    });
+    expect(config.agents.news.cassette).toEqual({ leadInDays: 2 });
   });
 
   it('applies every supported environment override', () => {
@@ -82,6 +88,10 @@ describe('configuration', () => {
       NEWS_CACHE_TTL_SECONDS: '120',
       NEWS_DAILY_CREDIT_CAP: '7',
       NEWS_MAX_CALLS_PER_INVESTIGATION: '2',
+      NEWS_FILTER_MAX_TEXT_CHARS: '900',
+      NEWS_FILTER_MAX_TITLE_CHARS: '250',
+      NEWS_FILTER_TITLE_SIMILARITY: '0.75',
+      NEWS_CASSETTE_LEAD_IN_DAYS: '3',
       TOOL_TIMEOUT_MS: '2500',
       TOOL_STATEMENT_TIMEOUT_MS: '2000',
       GEMINI_API_KEY: 'gemini-key',
@@ -149,6 +159,12 @@ describe('configuration', () => {
       cacheTtlSeconds: 120,
       dailyCreditCap: 7,
       maxCallsPerInvestigation: 2,
+      filter: {
+        maxTextChars: 900,
+        maxTitleChars: 250,
+        titleSimilarity: 0.75,
+      },
+      cassette: { leadInDays: 3 },
     });
     expect(config.agents.tools.timeoutMs).toBe(2500);
     expect(config.agents.tools.statementTimeoutMs).toBe(2000);
@@ -266,6 +282,24 @@ describe('configuration', () => {
     budgets.maxOutputTokens = 100_000;
     budgets.maxCostPerCallUsd = 0.05;
     expect(() => parseConfig(raw, {})).toThrow(/output tokens/);
+  });
+
+  it('rejects a title similarity outside 0..1', () => {
+    const raw = baseRaw();
+    nested(nested(nested(raw, 'agents'), 'news'), 'filter').titleSimilarity = 1.5;
+    expect(() => parseConfig(raw, {})).toThrow(/titleSimilarity/);
+  });
+
+  it('rejects a non-positive news text limit', () => {
+    const raw = baseRaw();
+    nested(nested(nested(raw, 'agents'), 'news'), 'filter').maxTextChars = 0;
+    expect(() => parseConfig(raw, {})).toThrow(/maxTextChars/);
+  });
+
+  it('rejects a negative cassette lead-in', () => {
+    const raw = baseRaw();
+    nested(nested(nested(raw, 'agents'), 'news'), 'cassette').leadInDays = -1;
+    expect(() => parseConfig(raw, {})).toThrow(/leadInDays/);
   });
 
   it('rejects a news provider without an API key', () => {

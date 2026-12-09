@@ -15,6 +15,7 @@ import {
   recallPastInvestigationsTool,
   riskScoreTool,
 } from '../../src/tools/index.js';
+import { InMemoryNewsCache, InMemoryNewsCreditLedger } from '../../src/news/index.js';
 import { defaultAlert, scriptedDb, toolContext } from '../helpers/tool-context.js';
 
 const alertMs = Date.parse(defaultAlert.ts);
@@ -294,7 +295,11 @@ describe('lookahead guard', () => {
       {},
       toolContext(
         scriptedDb([]),
-        { fetch: fetchStub, alert: { ...defaultAlert, source: 'live' } },
+        {
+          fetch: fetchStub,
+          alert: { ...defaultAlert, source: 'live' },
+          news: { cache: new InMemoryNewsCache(), credits: new InMemoryNewsCreditLedger() },
+        },
         {
           NEWS_PROVIDER: 'tavily',
           TAVILY_API_KEY: 'tvly-test',
