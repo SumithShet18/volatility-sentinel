@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   executeTool,
   findSimilarEpisodesTool,
@@ -14,6 +16,7 @@ import {
   groundedNewsSearchTool,
   recallPastInvestigationsTool,
   riskScoreTool,
+  toolNames,
 } from '../../src/tools/index.js';
 import { InMemoryNewsCache, InMemoryNewsCreditLedger } from '../../src/news/index.js';
 import { defaultAlert, scriptedDb, toolContext } from '../helpers/tool-context.js';
@@ -318,7 +321,33 @@ describe('lookahead guard', () => {
     expect(result.score).toBeGreaterThan(0);
     expect(db.calls).toHaveLength(0);
   });
+
+  /**
+   * Section 7.2.1 requires one lookahead test per tool. This guard reads this
+   * file and fails when a tool in the registry has no test that names and
+   * calls it, so a new tool cannot be added without its lookahead case.
+   */
+  it('covers every tool in the registry', () => {
+    const source = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+    const blocks = source.split(/\n {2}it\(/).slice(1);
+
+    for (const tool of toolNames) {
+      const block = blocks.find((candidate) => {
+        const title = /^'([^']*)'/.exec(candidate)?.[1] ?? '';
+        return title === tool || title.startsWith(`${tool} `);
+      });
+      expect(block, `no lookahead test named after the tool ${tool}`).toBeDefined();
+      expect(block, `the lookahead test for ${tool} does not call it`).toContain(
+        toolIdentifier(tool),
+      );
+    }
+  });
 });
+
+/** `get_alert_context` is imported as `getAlertContextTool` in this file. */
+function toolIdentifier(tool: string): string {
+  return `${tool.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase())}Tool`;
+}
 
 function snapshotRow(ts: Date, vol15m: number) {
   return {
