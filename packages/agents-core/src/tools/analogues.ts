@@ -127,22 +127,9 @@ export const findSimilarEpisodesTool = defineTool({
     }
 
     const result = await ctx.db.query<AnalogueRow>(
-      `SELECT * FROM (
+      `WITH candidates AS (
          SELECT e.alert_id AS episode_id, e.symbol, e.started_at, e.closed_at, e.max_tier,
-                v.vol_15m, v.z, v.volume_ratio,
-                (SELECT count(*)::int FROM volatility p
-                  WHERE p.ts = v.ts AND p.symbol <> e.symbol AND p.tier <> 'Normal')
-                  AS peer_elevated,
-                v.close AS close_start,
-                c1.close AS close_1h,
-                c4.close AS close_4h,
-                c24.close AS close_24h,
-                (abs(v.z - $3::float8) / GREATEST($4::float8, 0.1)
-                 + abs(v.vol_15m - $5::float8) / GREATEST($5::float8, 0.0000001)
-                 + abs(COALESCE(v.volume_ratio, 1) - $6::float8) / GREATEST($6::float8, 0.1)
-                 + abs((SELECT count(*) FROM volatility p2
-                          WHERE p2.ts = v.ts AND p2.symbol <> e.symbol AND p2.tier <> 'Normal')
-                       - $7::int)) AS distance
+                v.ts AS feature_ts, v.vol_15m, v.z, v.volume_ratio, v.close AS close_start
            FROM episodes e
            LEFT JOIN LATERAL (
              SELECT vv.ts, vv.vol_15m, vv.z, vv.volume_ratio, vv.close
@@ -151,29 +138,61 @@ export const findSimilarEpisodesTool = defineTool({
               ORDER BY vv.ts ASC
               LIMIT 1
            ) v ON TRUE
-           LEFT JOIN LATERAL (
-             SELECT cc.close FROM candles cc
-              WHERE cc.symbol = e.symbol AND cc.ts >= e.started_at + interval '1 hour'
-              ORDER BY cc.ts ASC LIMIT 1
-           ) c1 ON TRUE
-           LEFT JOIN LATERAL (
-             SELECT cc.close FROM candles cc
-              WHERE cc.symbol = e.symbol AND cc.ts >= e.started_at + interval '4 hours'
-              ORDER BY cc.ts ASC LIMIT 1
-           ) c4 ON TRUE
-           LEFT JOIN LATERAL (
-             SELECT cc.close FROM candles cc
-              WHERE cc.symbol = e.symbol AND cc.ts >= e.started_at + interval '24 hours'
-              ORDER BY cc.ts ASC LIMIT 1
-           ) c24 ON TRUE
           WHERE e.closed_at IS NOT NULL
             AND e.symbol = $2
             AND e.started_at < $1::timestamptz - interval '24 hours'
             AND v.z IS NOT NULL
             AND v.vol_15m IS NOT NULL
-       ) ranked
-       ORDER BY distance ASC
-       LIMIT $8`,
+       ),
+       peers AS (
+         -- One grouped pass over the elevated rows in range, instead of a
+         -- correlated subquery per candidate episode.
+         SELECT p.ts, count(*)::int AS n
+           FROM volatility p
+          WHERE p.ts >= (SELECT min(feature_ts) FROM candidates)
+            AND p.ts <= $1::timestamptz
+            AND p.symbol <> $2
+            AND p.tier <> 'Normal'
+          GROUP BY p.ts
+       ),
+       ranked AS (
+         SELECT c.episode_id, c.symbol, c.started_at, c.closed_at, c.max_tier,
+                c.vol_15m, c.z, c.volume_ratio, c.close_start,
+                COALESCE(peers.n, 0) AS peer_elevated,
+                (abs(c.z - $3::float8) / GREATEST($4::float8, 0.1)
+                 + abs(c.vol_15m - $5::float8) / GREATEST($5::float8, 0.0000001)
+                 + abs(COALESCE(c.volume_ratio, 1) - $6::float8) / GREATEST($6::float8, 0.1)
+                 + abs(COALESCE(peers.n, 0) - $7::int)) AS distance
+           FROM candidates c
+           LEFT JOIN peers ON peers.ts = c.feature_ts
+       )
+       SELECT r.*,
+              c1.close AS close_1h,
+              c4.close AS close_4h,
+              c24.close AS close_24h
+         FROM (SELECT * FROM ranked ORDER BY distance ASC LIMIT $8) r
+         LEFT JOIN LATERAL (
+           SELECT cc.close FROM candles cc
+            WHERE cc.symbol = r.symbol
+              AND cc.ts >= r.started_at + interval '1 hour'
+              AND cc.ts <= $1::timestamptz
+            ORDER BY cc.ts ASC LIMIT 1
+         ) c1 ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT cc.close FROM candles cc
+            WHERE cc.symbol = r.symbol
+              AND cc.ts >= r.started_at + interval '4 hours'
+              AND cc.ts <= $1::timestamptz
+            ORDER BY cc.ts ASC LIMIT 1
+         ) c4 ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT cc.close FROM candles cc
+            WHERE cc.symbol = r.symbol
+              AND cc.ts >= r.started_at + interval '24 hours'
+              AND cc.ts <= $1::timestamptz
+            ORDER BY cc.ts ASC LIMIT 1
+         ) c24 ON TRUE
+        ORDER BY r.distance ASC`,
       [
         asOf.toISOString(),
         symbol,

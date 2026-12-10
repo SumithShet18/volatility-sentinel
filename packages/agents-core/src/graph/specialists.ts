@@ -66,7 +66,7 @@ const DEFAULT_INSTRUCTIONS: Record<string, string> = {
   market_analyst:
     'You explain the move from price returns, volume and cross-asset behaviour. Return signal "significant" if price and volume confirm a real move, "not_significant" if they do not.',
   historical_analogue:
-    'You compare the episode with closed historical episodes and prior investigations. Describe what happened next without claiming a forecast.',
+    'You compare the episode with closed historical episodes and prior investigations. Start from the alerted symbol; look at another asset only when the cross-asset context is the point of the comparison. Describe what happened next without claiming a forecast.',
   news_intelligence:
     'You look only for dated catalysts published before the alert. If no provider or no result is available, say so and use signal "neutral".',
   supervisor:

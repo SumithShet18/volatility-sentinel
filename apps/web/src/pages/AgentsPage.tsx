@@ -406,6 +406,7 @@ export function AgentsPage() {
                       <thead className="text-slate-500">
                         <tr className="border-b border-slate-800">
                           <th className="py-1.5 pr-3">Episode</th>
+                          <th className="py-1.5 pr-3">Symbol</th>
                           <th className="py-1.5 pr-3">Start</th>
                           <th className="py-1.5 pr-3">Distance</th>
                           <th className="py-1.5">1h / 4h / 24h</th>
@@ -415,6 +416,7 @@ export function AgentsPage() {
                         {detail.data.report.analogues.map((analogue) => (
                           <tr key={analogue.episodeId} className="border-b border-slate-800/50">
                             <td className="py-1.5 pr-3">{analogue.episodeId}</td>
+                            <td className="py-1.5 pr-3">{analogue.symbol ?? EM_DASH}</td>
                             <td className="py-1.5 pr-3">{formatTimestamp(analogue.start)}</td>
                             <td className="py-1.5 pr-3">{analogue.distance}</td>
                             <td className="py-1.5">

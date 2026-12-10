@@ -33,6 +33,23 @@ describe('groundedness guardrail', () => {
       '2.5',
       '12%',
     ]);
+    expect(extractNumbers('On December 30, 2022 and 30 December 2022 the z-score was 6.')).toEqual([
+      '6',
+    ]);
+    expect(extractNumbers('The December 2022 archive holds 450,677 rows.')).toEqual(['450,677']);
+    expect(extractNumbers('The 2022 bear market followed the 2021 top.')).toEqual([]);
+  });
+
+  it('grounds an hours claim against minute evidence', () => {
+    const result = checkGroundedness('The 24h return was -1.4%.', [1_440, -0.0137], {
+      tolerance: 0.01,
+    });
+    expect(result.ungroundedNumbers).toEqual([]);
+  });
+
+  it('does not invent a unit conversion for a bare number', () => {
+    const result = checkGroundedness('The score was 6.', [0.1], { tolerance: 0.01 });
+    expect(result.ungroundedNumbers).toEqual(['6']);
   });
 
   it('accepts a number that matches tool output within tolerance', () => {

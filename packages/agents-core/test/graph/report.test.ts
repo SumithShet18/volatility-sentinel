@@ -57,35 +57,38 @@ function outcome(agent: AgentId, overrides: Partial<SpecialistOutcome> = {}): Sp
   };
 }
 
-function harness(): InvestigationGraphDeps {
+function harness(duplicateAnalogueExecution = false): InvestigationGraphDeps {
   const plans = new MemoryPlanStore();
   const traces = new MemoryTraceStore();
   const handoffs = new MemoryHandoffStore();
   const specialist: SpecialistRunner = async (request: SpecialistRequest) => {
     if (request.agent === 'historical_analogue') {
-      return outcome(request.agent, {
-        executions: [
-          {
-            toolCallId: 'call-1',
-            name: 'find_similar_episodes',
-            args: { symbol: 'BTCUSDT' },
-            output: {
-              analogues: [
-                {
-                  episodeId: 'ep-1',
-                  start: '2020-03-12T12:00:00.000Z',
-                  distance: 0.2,
-                  maxTier: 'High',
-                  durationMinutes: 90,
-                  forwardReturns: { h1: 0.01, h4: null, h24: -0.02 },
-                },
-              ],
+      const execution = {
+        toolCallId: 'call-1',
+        name: 'find_similar_episodes',
+        args: { symbol: 'BTCUSDT' },
+        output: {
+          symbol: 'BTCUSDT',
+          analogues: [
+            {
+              episodeId: 'ep-1',
+              start: '2020-03-12T12:00:00.000Z',
+              distance: 0.2,
+              maxTier: 'High',
+              durationMinutes: 90,
+              forwardReturns: { h1: 0.01, h4: null, h24: -0.02 },
             },
-            outputHash: 'hash',
-            latencyMs: 4,
-            ok: true,
-          },
-        ],
+          ],
+        },
+        outputHash: 'hash',
+        latencyMs: 4,
+        ok: true,
+      } as const;
+      return outcome(request.agent, {
+        // A schema retry re-runs the tool, so the same episode can appear twice.
+        executions: duplicateAnalogueExecution
+          ? [execution, { ...execution, toolCallId: 'call-2' }]
+          : [execution],
       });
     }
     return outcome(request.agent);
@@ -149,6 +152,7 @@ describe('investigation report builder', () => {
     expect(report.analogues).toEqual([
       {
         episodeId: 'ep-1',
+        symbol: 'BTCUSDT',
         start: '2020-03-12T12:00:00.000Z',
         distance: 0.2,
         forwardReturns: { h1: 0.01, h4: null, h24: -0.02 },
@@ -158,6 +162,23 @@ describe('investigation report builder', () => {
     expect(report.usage.tokens).toBe(expectedTokens);
     expect(report.trace.some((entry) => entry.node === 'reporter')).toBe(true);
     expect(report.trace.some((entry) => entry.node === 'supervisor')).toBe(true);
+  });
+
+  it('keeps one analogue per episode when a schema retry reruns the tool', async () => {
+    const state = await runInvestigation(
+      buildInvestigationGraph(harness(true)),
+      { alert, signals, trigger: 'alert' },
+      'thread-report-duplicate',
+    );
+    const report = buildInvestigationReport({
+      investigationId: 'inv-duplicate',
+      trigger: 'alert',
+      createdAt: '2026-12-09T00:00:00.000Z',
+      state,
+      durationMs: 120,
+    });
+
+    expect(report.analogues.map((analogue) => analogue.episodeId)).toEqual(['ep-1']);
   });
 
   it('refuses to invent a report when a terminal node is missing', async () => {

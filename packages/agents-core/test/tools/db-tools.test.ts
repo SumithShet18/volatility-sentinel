@@ -725,6 +725,7 @@ describe('executeTool', () => {
     );
     expect(execution.ok).toBe(false);
     expect(execution.error).toMatch(/rejected its input/);
+    expect(execution.outputHash).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it('returns a stable output hash and latency', async () => {
@@ -752,6 +753,7 @@ describe('executeTool', () => {
     });
     expect(execution.ok).toBe(false);
     expect(execution.error).toMatch(/timed out after 5ms/);
+    expect(execution.outputHash).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it('reports a rejected tool', async () => {

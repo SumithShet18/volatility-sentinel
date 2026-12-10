@@ -89,9 +89,9 @@ agents:
     # agents service on this interval.
     manualPollMs: 2000
   models:
-    gemini: gemini-2.5-flash
-    openrouter: google/gemini-2.5-flash
-    judge: gemini-2.5-flash
+    gemini: gemini-3.5-flash-lite
+    openrouter: google/gemini-3.5-flash-lite
+    judge: gemini-3.5-flash-lite
   budgets:
     maxLlmCalls: 12
     maxTokens: 60000

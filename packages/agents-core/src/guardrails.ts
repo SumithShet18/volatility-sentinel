@@ -17,10 +17,51 @@ import type { ToolExecution } from './tools/types.js';
 const NUMERIC_TOKEN = /-?\d[\d,]*(?:\.\d+)?%?/g;
 const ISO_TIMESTAMP =
   /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g;
+const MONTH_DATE =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b/gi;
+const MONTH_YEAR =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.?\s+\d{4}\b/gi;
+const DAY_MONTH_YEAR =
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.?,?\s+\d{4}\b/gi;
+/** A bare calendar year is temporal, not a claim about the market. */
+const STANDALONE_YEAR = /\b(?:19|20)\d{2}\b/g;
+
+/** Minutes in a time unit, so a "24h" claim can match 1440 minutes of evidence. */
+const MINUTES_PER_UNIT: Record<string, number> = {
+  ms: 1 / 60_000,
+  millisecond: 1 / 60_000,
+  milliseconds: 1 / 60_000,
+  s: 1 / 60,
+  sec: 1 / 60,
+  secs: 1 / 60,
+  second: 1 / 60,
+  seconds: 1 / 60,
+  m: 1,
+  min: 1,
+  mins: 1,
+  minute: 1,
+  minutes: 1,
+  h: 60,
+  hr: 60,
+  hrs: 60,
+  hour: 60,
+  hours: 60,
+  d: 1_440,
+  day: 1_440,
+  days: 1_440,
+};
+
+const TIME_UNIT =
+  /^\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|min|m|hours?|hrs?|hr|h|days?|d)\b/i;
 
 /** Removes dates so they are not mistaken for numeric claims. */
 export function stripTemporal(text: string): string {
-  return text.replace(ISO_TIMESTAMP, ' ');
+  return text
+    .replace(ISO_TIMESTAMP, ' ')
+    .replace(MONTH_DATE, ' ')
+    .replace(DAY_MONTH_YEAR, ' ')
+    .replace(MONTH_YEAR, ' ')
+    .replace(STANDALONE_YEAR, ' ');
 }
 
 export function extractNumbers(text: string): string[] {
@@ -53,16 +94,25 @@ export function checkGroundedness(
   toolNumbers: readonly number[],
   options: GroundednessOptions,
 ): Groundedness {
-  const tokens = extractNumbers(text);
+  const stripped = stripTemporal(text);
+  const tokens: string[] = [];
   const ungroundedNumbers: string[] = [];
 
-  for (const token of tokens) {
+  for (const match of stripped.matchAll(NUMERIC_TOKEN)) {
+    const token = match[0];
     const value = parseToken(token);
     if (!Number.isFinite(value)) continue;
-    const grounded = toolNumbers.some(
-      (expected) =>
-        withinTolerance(value, expected, options.tolerance) ||
-        withinTolerance(value / 100, expected, options.tolerance),
+    tokens.push(token);
+    const candidates = [value, value / 100];
+    const unit = TIME_UNIT.exec(stripped.slice((match.index ?? 0) + token.length));
+    const perUnit = unit === null ? undefined : MINUTES_PER_UNIT[unit[1].toLowerCase()];
+    if (perUnit !== undefined) candidates.push(value * perUnit);
+    const grounded = candidates.some((candidate) =>
+      toolNumbers.some(
+        (expected) =>
+          withinTolerance(candidate, expected, options.tolerance) ||
+          withinTolerance(candidate / 100, expected, options.tolerance),
+      ),
     );
     if (!grounded) ungroundedNumbers.push(token);
   }

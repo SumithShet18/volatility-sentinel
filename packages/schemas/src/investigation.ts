@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { agentIdSchema } from './agent.js';
 import { findTradingAdvice } from './advice.js';
-import { isoTimestampSchema, nonNegativeNumberSchema, urlSchema } from './common.js';
+import { isoTimestampSchema, nonNegativeNumberSchema, symbolSchema, urlSchema } from './common.js';
 import { thresholdProposalSchema } from './threshold.js';
 
 export const riskLevelSchema = z.enum(['Low', 'Medium', 'High', 'Critical']);
@@ -63,6 +63,8 @@ export type RiskAssessment = z.infer<typeof riskAssessmentSchema>;
 export const analogueSchema = z
   .object({
     episodeId: z.string().min(1),
+    /** The asset the analogue belongs to; optional for reports stored before it was recorded. */
+    symbol: symbolSchema.optional(),
     start: isoTimestampSchema,
     distance: nonNegativeNumberSchema,
     forwardReturns: z

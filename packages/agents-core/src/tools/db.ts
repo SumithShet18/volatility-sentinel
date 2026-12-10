@@ -33,6 +33,33 @@ function startupOptions(statementTimeoutMs: number): string {
   ].join(' ');
 }
 
+const DURATION_UNITS_MS: Record<string, number> = {
+  us: 0.001,
+  ms: 1,
+  s: 1_000,
+  min: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/**
+ * Postgres normalises a timeout setting: `SET statement_timeout = 8000`
+ * reads back as `8s`. Parse the unit form so `verify()` compares durations,
+ * not strings. Returns `null` for anything it cannot parse.
+ */
+export function parsePostgresDurationMs(value: string): number | null {
+  const compact = value.replace(/\s+/g, '');
+  if (compact === '0') return 0;
+  const parts = [...compact.matchAll(/(\d+(?:\.\d+)?)(us|ms|s|min|h|d)/g)];
+  if (parts.length === 0) return null;
+  const rebuilt = parts.map((part) => part[0]).join('');
+  if (rebuilt !== compact) return null;
+  return parts.reduce(
+    (total, part) => total + Number(part[1]) * DURATION_UNITS_MS[part[2] ?? 'ms']!,
+    0,
+  );
+}
+
 /**
  * Builds the pool used by deterministic tools. Three layers keep it read-only:
  * the connection role only has SELECT grants (see `db:readonly-role`), every
@@ -66,7 +93,7 @@ export function createToolDatabase(options: ToolDatabaseOptions): ToolDatabase {
       if (row?.read_only !== 'on') {
         throw new ToolDatabaseError('tool database session is not read-only');
       }
-      if (row.statement_timeout !== `${options.statementTimeoutMs}ms`) {
+      if (parsePostgresDurationMs(row.statement_timeout) !== options.statementTimeoutMs) {
         throw new ToolDatabaseError(
           `tool database statement_timeout is ${row.statement_timeout}, expected ${options.statementTimeoutMs}ms`,
         );

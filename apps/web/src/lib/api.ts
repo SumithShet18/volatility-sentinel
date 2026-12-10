@@ -193,6 +193,7 @@ export interface InvestigationDetail {
     }>;
     analogues: Array<{
       episodeId: string;
+      symbol?: string;
       start: string;
       distance: number;
       forwardReturns: { h1: number | null; h4: number | null; h24: number | null };

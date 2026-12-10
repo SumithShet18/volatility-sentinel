@@ -280,6 +280,8 @@ describe('investigation graph', () => {
     expect(marketRuns).toBe(2);
     expect(state.rechecks).toBe(1);
     expect(state.recheckTarget).toBeNull();
+    // The stored route reports the re-check that actually ran.
+    expect(state.route?.rechecks).toBe(1);
     expect(h.plans.plans).toHaveLength(1);
     expect(state.handoffs).toHaveLength(1);
     expect(state.handoffs[0]).toMatchObject({
@@ -330,6 +332,48 @@ describe('investigation graph', () => {
     });
     expect(state.degradedFlags).toContain('handoff_rejected:market_analyst');
     expect(h.plans.plans).toHaveLength(1);
+  });
+
+  it('refuses a handoff to itself or to a non-specialist node', async () => {
+    const h = harness({
+      anomaly_investigator: () =>
+        outcome('anomaly_investigator', {
+          signal: 'significant',
+          handoffs: [
+            { toAgent: 'supervisor', reason: 'ask the router', depth: 1 },
+            { toAgent: 'anomaly_investigator', reason: 'loop', depth: 1 },
+          ],
+        }),
+      historical_analogue: neutral('historical_analogue'),
+      market_analyst: () => {
+        throw new Error('a refused handoff must not run the target');
+      },
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      {
+        alert: alert({ tier: 'Elevated' }),
+        signals: signals({ volumeRatio: 1 }),
+        trigger: 'alert',
+      },
+      'thread-handoff-invalid',
+    );
+
+    expect(h.calls.map((call) => call.agent)).toEqual([
+      'anomaly_investigator',
+      'historical_analogue',
+    ]);
+    // A self-handoff has no schema-valid record, so only the non-specialist
+    // refusal is persisted; both refusals are still flagged.
+    expect(state.handoffs).toHaveLength(1);
+    expect(state.handoffs[0]).toMatchObject({
+      fromAgent: 'anomaly_investigator',
+      toAgent: 'supervisor',
+      status: 'rejected',
+    });
+    expect(state.degradedFlags).toContain('handoff_rejected:supervisor');
+    expect(state.degradedFlags).toContain('handoff_rejected:anomaly_investigator');
   });
 
   it('turns a failed specialist into a degraded finding instead of failing the run', async () => {
@@ -509,6 +553,62 @@ describe('investigation graph', () => {
     expect(state.risk?.score).toBe(state.risk?.deterministic);
   });
 
+  it('flags a broken risk assessor separately from a rejected adjustment', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => {
+          throw new Error('provider unavailable');
+        },
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-assessor-down',
+    );
+
+    const trace = h.traces.traces.find((entry) => entry.agent === 'risk_assessor');
+    expect(state.degradedFlags).toContain('risk_assessor_degraded');
+    expect(state.degradedFlags).not.toContain('risk_adjustment_rejected');
+    expect(state.risk?.adjustment).toBe(0);
+    expect(trace?.error).toContain('provider unavailable');
+  });
+
+  it('records the real guardrail reason when the risk assessor adjustment is rejected', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => ({
+          adjustment: 30,
+          justification: 'Too much',
+          usage: { inputTokens: 12, outputTokens: 4, costUsd: 0.0002 },
+        }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-assessor-guardrail',
+    );
+
+    const trace = h.traces.traces.find((entry) => entry.agent === 'risk_assessor');
+    expect(state.degradedFlags).toContain('risk_adjustment_rejected');
+    expect(state.degradedFlags).not.toContain('risk_assessor_degraded');
+    expect(trace?.error).toContain('risk adjustment rejected by guardrail');
+    // The model's measured usage survives the rejection.
+    expect(trace?.inputTokens).toBe(12);
+    expect(trace?.outputTokens).toBe(4);
+  });
+
   it('lets the supervisor add specialists but never remove a policy one', async () => {
     const h = harness({
       anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
@@ -660,6 +760,63 @@ describe('investigation graph', () => {
       'Four specialists reviewed the move with one risk assessment.',
     );
     expect(h.traces.traces.some((trace) => trace.agent === 'reporter')).toBe(true);
+  });
+
+  it('rejects a risk justification that cites a number the risk tools never returned', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => ({
+          adjustment: 5,
+          justification: 'The deterministic score of 60 already covers the elevated z-score.',
+        }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-ungrounded',
+    );
+
+    const trace = h.traces.traces.find((entry) => entry.agent === 'risk_assessor');
+    expect(state.degradedFlags).toContain('risk_adjustment_rejected');
+    expect(state.risk?.adjustment).toBe(0);
+    expect(state.risk?.score).toBe(state.risk?.deterministic);
+    expect(trace?.error).toContain('ungrounded numbers: 60');
+  });
+
+  it('keeps the reporter trace green when only an earlier node degraded', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    h.deps.supervisor = async () => {
+      throw new Error('provider down');
+    };
+    h.deps.reporter = async (request) => ({
+      headline: `${request.alert.symbol} volatility review`,
+      executiveSummary: 'Four specialists reviewed the move with one risk assessment.',
+      usage: { inputTokens: 15, outputTokens: 6, costUsd: 0.0001 },
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-reporter-own-trace',
+    );
+
+    const reporterTrace = h.traces.traces.find((trace) => trace.agent === 'reporter');
+    expect(reporterTrace?.status).toBe('completed');
+    expect(state.degradedFlags).toContain('supervisor_degraded');
+    // The investigation as a whole is still degraded.
+    expect(state.status).toBe('degraded');
+    expect(state.draft?.headline).toBe('BTCUSDT volatility review');
   });
 
   it('discards model report prose that gives trading advice', async () => {

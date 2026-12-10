@@ -178,14 +178,15 @@ export async function executeTool(
 
   const parsed = tool.inputSchema.safeParse(input);
   if (!parsed.success) {
+    const error = new ToolInputError(tool.name, parsed.error.message).message;
     return {
       toolCallId: newCallId(),
       name: tool.name,
       args,
-      outputHash: '',
+      outputHash: hashToolOutput({ ok: false, error }),
       latencyMs: 0,
       ok: false,
-      error: new ToolInputError(tool.name, parsed.error.message).message,
+      error,
     };
   }
 
@@ -223,18 +224,21 @@ export async function executeTool(
       ok: true,
     };
   } catch (error) {
+    // A failed call still records a digest of its error so the trace hash is
+    // never empty; the report schema requires a non-empty hash.
+    const message = timedOut
+      ? new ToolTimeoutError(tool.name, timeoutMs).message
+      : error instanceof Error
+        ? error.message
+        : `${tool.name} failed: ${String(error)}`;
     return {
       toolCallId: newCallId(),
       name: tool.name,
       args,
-      outputHash: '',
+      outputHash: hashToolOutput({ ok: false, error: message }),
       latencyMs: Math.max(0, clock() - started),
       ok: false,
-      error: timedOut
-        ? new ToolTimeoutError(tool.name, timeoutMs).message
-        : error instanceof Error
-          ? error.message
-          : `${tool.name} failed: ${String(error)}`,
+      error: message,
     };
   } finally {
     clearTimeout(timer);

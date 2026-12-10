@@ -93,8 +93,16 @@ export function createAiTools(
     set[definition.name] = aiTool({
       description: definition.description,
       inputSchema: definition.inputSchema,
-      execute: async (input: unknown) => {
-        const execution = await executeTool(definition, input, ctx, options);
+      execute: async (input: unknown, call?: { toolCallId?: string }) => {
+        const execution = await executeTool(definition, input, ctx, {
+          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+          ...(options.clock === undefined ? {} : { clock: options.clock }),
+          ...(call?.toolCallId === undefined
+            ? options.newCallId === undefined
+              ? {}
+              : { newCallId: options.newCallId }
+            : { newCallId: () => call.toolCallId! }),
+        });
         options.onExecution?.(execution);
         if (!execution.ok) {
           throw new Error(execution.error ?? `${definition.name} failed`);

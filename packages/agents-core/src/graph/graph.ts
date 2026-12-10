@@ -2,6 +2,7 @@ import { END, START, StateGraph, type BaseCheckpointSaver } from '@langchain/lan
 import {
   analogueSchema,
   handoffSchema,
+  symbolSchema,
   type AgentId,
   type AgentPlan,
   type AgentTraceStatus,
@@ -18,6 +19,7 @@ import {
   buildRiskAssessment,
   checkCitations,
   checkGroundedness,
+  extractNumbers,
   hasTradingAdvice,
   newsSourcesFromInvocations,
   parseRiskAdjustment,
@@ -31,6 +33,7 @@ import type {
   AlertSignal,
   HandoffRequest,
   InvestigationGraphDeps,
+  RiskAssessorOutcome,
   RoutingSignals,
   SpecialistOutcome,
 } from './types.js';
@@ -93,37 +96,48 @@ function traceEntry(input: {
  * Reads the analogue list from a local `find_similar_episodes` execution. Only
  * rows that satisfy the report schema are kept; a provider-executed call that
  * never reached the local executor contributes no analogues rather than an
- * invented one.
+ * invented one. The asset the tool answered for is carried on every row so a
+ * report that mixes the alert's symbol with a cross-asset analogue stays
+ * readable.
  */
 function analoguesFromExecutions(
   executions: NonNullable<SpecialistOutcome['executions']> | undefined,
 ): Analogue[] {
   if (executions === undefined) return [];
-  const analogues: Analogue[] = [];
+  const analogues = new Map<string, Analogue>();
   for (const execution of executions) {
     if (execution.name !== 'find_similar_episodes' || !execution.ok) continue;
     const output = execution.output;
     if (output === null || typeof output !== 'object') continue;
-    const list = (output as { analogues?: unknown }).analogues;
+    const record = output as { symbol?: unknown; analogues?: unknown };
+    const list = record.analogues;
     if (!Array.isArray(list)) continue;
+    const symbol = symbolSchema.safeParse(record.symbol);
     for (const candidate of list) {
       if (candidate === null || typeof candidate !== 'object') continue;
       const row = candidate as Record<string, unknown>;
       const parsed = analogueSchema.safeParse({
         episodeId: row.episodeId,
+        ...(symbol.success ? { symbol: symbol.data } : {}),
         start: row.start,
         distance: row.distance,
         forwardReturns: row.forwardReturns,
       });
-      if (parsed.success) analogues.push(parsed.data);
+      // A schema retry can execute the same tool twice; keep one row per episode.
+      if (parsed.success && !analogues.has(parsed.data.episodeId)) {
+        analogues.set(parsed.data.episodeId, parsed.data);
+      }
     }
   }
-  return analogues;
+  return [...analogues.values()];
 }
 
 /**
  * Numbers the Reporter may restate. They are copied from state the specialists
  * and the deterministic tools produced, never from the reporter's own prompt.
+ * Numbers inside a finding summary were already checked against that agent's
+ * tool output, so restating them is grounded transitively. The risk scale of
+ * `0..100` is part of the risk schema, so `100` is allowed for `50/100`.
  */
 function reporterNumbers(state: State): number[] {
   const values: Array<number | null | undefined> = [
@@ -138,6 +152,7 @@ function reporterNumbers(state: State): number[] {
     state.sources.length,
     state.route?.selected.length,
     state.degradedFlags.length,
+    100,
     ...state.findings.map((finding) => finding.confidence),
     ...state.analogues.flatMap((analogue) => [
       analogue.distance,
@@ -146,7 +161,12 @@ function reporterNumbers(state: State): number[] {
       analogue.forwardReturns.h24,
     ]),
   ];
-  return values.filter(
+  const summaryNumbers = state.findings.flatMap((finding) =>
+    extractNumbers(finding.summary).map((token) =>
+      Number(token.replaceAll(',', '').replace('%', '')),
+    ),
+  );
+  return [...values, ...summaryNumbers].filter(
     (value): value is number => typeof value === 'number' && Number.isFinite(value),
   );
 }
@@ -305,10 +325,13 @@ export function buildInvestigationGraph(
 
     const handoff = processHandoffs(state, agent, handoffRequests);
     if (handoff.rejected.length > 0) {
-      for (const rejected of handoff.rejected) {
-        await deps.handoffs.save(rejected.handoff);
+      const records = handoff.rejected
+        .map((entry) => entry.handoff)
+        .filter((record): record is Handoff => record !== null);
+      for (const record of records) {
+        await deps.handoffs.save(record);
       }
-      update.handoffs = handoff.rejected.map((entry) => entry.handoff);
+      if (records.length > 0) update.handoffs = records;
       update.degradedFlags = [
         ...(update.degradedFlags ?? []),
         ...handoff.rejected.map((entry) => entry.flag),
@@ -407,9 +430,9 @@ export function buildInvestigationGraph(
     requests: readonly HandoffRequest[],
   ): {
     accepted: { request: HandoffRequest } | undefined;
-    rejected: Array<{ handoff: Handoff; flag: string }>;
+    rejected: Array<{ handoff: Handoff | null; flag: string }>;
   } {
-    const rejected: Array<{ handoff: Handoff; flag: string }> = [];
+    const rejected: Array<{ handoff: Handoff | null; flag: string }> = [];
     let accepted: { request: HandoffRequest } | undefined;
 
     for (const request of requests) {
@@ -420,6 +443,8 @@ export function buildInvestigationGraph(
         refusal = `requested depth ${request.depth} exceeds the maximum of 2`;
       } else if (request.toAgent === fromAgent) {
         refusal = 'an agent cannot hand off to itself';
+      } else if (!isSpecialist(request.toAgent)) {
+        refusal = `${request.toAgent} is not a specialist that can be handed off to`;
       } else if (state.route?.selected.includes(request.toAgent)) {
         refusal = `${request.toAgent} is already part of the selected route`;
       } else if (accepted !== undefined || state.pendingHandoff !== null) {
@@ -427,15 +452,24 @@ export function buildInvestigationGraph(
       }
 
       if (refusal !== undefined) {
-        const handoff = handoffRecord(
-          state,
-          fromAgent,
-          request.toAgent,
-          request.depth,
-          `${request.reason} (refused: ${refusal})`,
-          'rejected',
-        );
-        rejected.push({ handoff, flag: `handoff_rejected:${request.toAgent}` });
+        // A self-handoff cannot be stored: the handoff schema requires two
+        // different agents. The refusal still surfaces as a degraded flag.
+        if (request.toAgent !== fromAgent) {
+          const handoff = handoffRecord(
+            state,
+            fromAgent,
+            request.toAgent,
+            request.depth,
+            `${request.reason} (refused: ${refusal})`,
+            'rejected',
+          );
+          rejected.push({ handoff, flag: `handoff_rejected:${request.toAgent}` });
+        } else {
+          rejected.push({
+            handoff: null,
+            flag: `handoff_rejected:${request.toAgent}`,
+          });
+        }
       } else {
         accepted = { request };
       }
@@ -600,13 +634,15 @@ export function buildInvestigationGraph(
     return {
       ...update,
       recheckTarget: null,
+      // The stored route must show that the re-check happened.
+      ...(state.route === null ? {} : { route: { ...state.route, rechecks: state.rechecks } }),
       handoffs: [...(update.handoffs ?? []), handoff],
     };
   };
 
   const handoff = async (state: State): Promise<Update> => {
     const request = state.pendingHandoff;
-    if (!request) return { pendingHandoff: null };
+    if (!request || !isSpecialist(request.toAgent)) return { pendingHandoff: null };
     const { update } = await runSpecialist(state, request.toAgent, request.reason);
     const record = handoffRecord(
       state,
@@ -644,8 +680,9 @@ export function buildInvestigationGraph(
     let riskTrace: TraceEntry;
 
     if (deps.riskAssessor !== undefined) {
+      let outcome: RiskAssessorOutcome | undefined;
       try {
-        const outcome = await deps.riskAssessor({
+        outcome = await deps.riskAssessor({
           alert: state.alert,
           signals: state.signals,
           findings: state.findings,
@@ -656,16 +693,35 @@ export function buildInvestigationGraph(
           deps.guardrails.maxRiskAdjustment,
         );
         if (validated === undefined) throw new Error('risk adjustment rejected by guardrail');
+        // The written justification is agent text, so every number in it must
+        // come from the risk tools, the deterministic score or the bound.
+        const grounding = checkGroundedness(
+          validated.justification,
+          [
+            scored.score,
+            validated.adjustment,
+            deps.guardrails.maxRiskAdjustment,
+            100,
+            ...toolNumbers(outcome.steps ?? [], outcome.executions ?? []),
+          ],
+          { tolerance: deps.guardrails.groundednessTolerance },
+        );
+        if (grounding.ungroundedNumbers.length > 0) {
+          throw new Error(
+            `risk adjustment rejected by guardrail: ungrounded numbers: ${grounding.ungroundedNumbers.join(', ')}`,
+          );
+        }
         adjustment = validated.adjustment;
         justification = validated.justification;
         riskTrace = await recordNodeTrace(state, 'risk_assessor', started, outcome, 'completed');
-      } catch {
-        flags.push('risk_adjustment_rejected');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        flags.push(outcome === undefined ? 'risk_assessor_degraded' : 'risk_adjustment_rejected');
         riskTrace = await recordNodeTrace(
           state,
           'risk_assessor',
           started,
-          { degraded: true, error: 'risk adjustment rejected by guardrail' },
+          { ...(outcome ?? {}), degraded: true, error: reason },
           'degraded',
         );
       }
@@ -736,7 +792,7 @@ export function buildInvestigationGraph(
         node: 'reporter',
         startedAt: new Date(started).toISOString(),
         durationMs: now().getTime() - started,
-        status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+        status: 'completed',
         toolCalls: 0,
         tokens: 0,
         costUsd: 0,
@@ -772,7 +828,9 @@ export function buildInvestigationGraph(
           'reporter',
           started,
           outcome,
-          flags.length > 0 || state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+          // The trace describes this node only; an earlier degraded node does
+          // not make the reporter's own prose degraded.
+          flags.length > 0 ? 'degraded' : 'completed',
         );
       } catch (error) {
         flags.push('reporter_degraded');
