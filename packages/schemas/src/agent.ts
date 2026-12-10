@@ -24,6 +24,98 @@ export const agentIdSchema = z.enum([
 ]);
 export type AgentId = z.infer<typeof agentIdSchema>;
 
+/**
+ * Every deterministic tool an agent may select. The list is shared with the
+ * web app so the product never advertises a tool the graph does not bind.
+ */
+export const toolNames = [
+  'get_alert_context',
+  'get_detector_snapshot',
+  'get_vol_stats',
+  'get_baseline_distribution',
+  'get_recent_alerts',
+  'get_returns_multi_horizon',
+  'get_volume_surge',
+  'get_cross_asset_correlation',
+  'find_similar_episodes',
+  'recall_past_investigations',
+  'grounded_news_search',
+  'risk_score',
+  'get_threshold_config',
+] as const;
+
+export type ToolName = (typeof toolNames)[number];
+
+/** Which tools each agent may select, per section 7.2 of the specification. */
+export const agentToolNames: Record<AgentId, ToolName[]> = {
+  supervisor: ['get_alert_context', 'get_detector_snapshot', 'get_threshold_config'],
+  anomaly_investigator: ['get_vol_stats', 'get_baseline_distribution', 'get_recent_alerts'],
+  market_analyst: ['get_returns_multi_horizon', 'get_volume_surge', 'get_cross_asset_correlation'],
+  historical_analogue: ['find_similar_episodes', 'recall_past_investigations'],
+  news_intelligence: ['grounded_news_search'],
+  risk_assessor: ['risk_score', 'get_threshold_config'],
+  reporter: [],
+  verifier: [],
+};
+
+/** Plain-language description of the team, shown on the How it works page. */
+export const AGENT_ROSTER: ReadonlyArray<{
+  id: AgentId;
+  label: string;
+  purpose: string;
+  tools: readonly ToolName[];
+}> = [
+  {
+    id: 'supervisor',
+    label: 'Supervisor',
+    purpose: 'Decides which specialists should look at an alert and writes the plan.',
+    tools: agentToolNames.supervisor,
+  },
+  {
+    id: 'anomaly_investigator',
+    label: 'Anomaly investigator',
+    purpose: 'Judges whether the move is a real break from the usual pattern or ordinary noise.',
+    tools: agentToolNames.anomaly_investigator,
+  },
+  {
+    id: 'market_analyst',
+    label: 'Market analyst',
+    purpose: 'Looks at price, volume and how the other assets are moving.',
+    tools: agentToolNames.market_analyst,
+  },
+  {
+    id: 'historical_analogue',
+    label: 'History specialist',
+    purpose: 'Finds similar past episodes and earlier investigations to compare against.',
+    tools: agentToolNames.historical_analogue,
+  },
+  {
+    id: 'news_intelligence',
+    label: 'News specialist',
+    purpose: 'Looks for dated news around the alert time that could explain the move.',
+    tools: agentToolNames.news_intelligence,
+  },
+  {
+    id: 'risk_assessor',
+    label: 'Risk assessor',
+    purpose:
+      'Scores how serious the move is with fixed rules, then lets the model adjust it slightly.',
+    tools: agentToolNames.risk_assessor,
+  },
+  {
+    id: 'reporter',
+    label: 'Reporter',
+    purpose: 'Writes the final report from the accepted findings and the risk score.',
+    tools: agentToolNames.reporter,
+  },
+  {
+    id: 'verifier',
+    label: 'Verifier',
+    purpose: 'Checks the finished report for numbers that no tool produced.',
+    tools: agentToolNames.verifier,
+  },
+];
+
 export const agentTraceStatusSchema = z.enum(['completed', 'skipped', 'degraded', 'failed']);
 export type AgentTraceStatus = z.infer<typeof agentTraceStatusSchema>;
 

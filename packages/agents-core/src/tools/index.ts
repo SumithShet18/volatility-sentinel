@@ -1,5 +1,5 @@
 import { tool as aiTool, type ToolSet } from 'ai';
-import type { AgentId } from '@volsentry/schemas';
+import { agentToolNames, type AgentId } from '@volsentry/schemas';
 import {
   executeTool,
   type ErasedTool,
@@ -58,16 +58,7 @@ export const toolRegistry: Record<ToolName, ErasedTool> = {
 };
 
 /** Which tools each specialist may select, per section 7.2. */
-export const agentToolNames: Record<AgentId, ToolName[]> = {
-  supervisor: ['get_alert_context', 'get_detector_snapshot', 'get_threshold_config'],
-  anomaly_investigator: ['get_vol_stats', 'get_baseline_distribution', 'get_recent_alerts'],
-  market_analyst: ['get_returns_multi_horizon', 'get_volume_surge', 'get_cross_asset_correlation'],
-  historical_analogue: ['find_similar_episodes', 'recall_past_investigations'],
-  news_intelligence: ['grounded_news_search'],
-  risk_assessor: ['risk_score', 'get_threshold_config'],
-  reporter: [],
-  verifier: [],
-};
+export { agentToolNames } from '@volsentry/schemas';
 
 export function toolsForAgent(agent: AgentId): ErasedTool[] {
   return agentToolNames[agent].map((name) => toolRegistry[name]);

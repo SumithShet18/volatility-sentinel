@@ -1,29 +1,15 @@
 import type { z } from 'zod';
 import type { AppConfig } from '@volsentry/config';
 import type { Symbol, Tier, Source } from '@volsentry/schemas';
+import { toolNames, type ToolName } from '@volsentry/schemas';
 import type { Queryable } from '../usage.js';
 import type { NewsCache } from '../news/cache.js';
 import type { NewsCreditLedger } from '../news/credits.js';
 import type { NewsProvider } from '../news/types.js';
 import { hashToolOutput } from './stats.js';
 
-export const toolNames = [
-  'get_alert_context',
-  'get_detector_snapshot',
-  'get_vol_stats',
-  'get_baseline_distribution',
-  'get_recent_alerts',
-  'get_returns_multi_horizon',
-  'get_volume_surge',
-  'get_cross_asset_correlation',
-  'find_similar_episodes',
-  'recall_past_investigations',
-  'grounded_news_search',
-  'risk_score',
-  'get_threshold_config',
-] as const;
-
-export type ToolName = (typeof toolNames)[number];
+export { toolNames };
+export type { ToolName };
 
 /** The alert a tool call is anchored to. Tools never read the wall clock. */
 export interface AlertRef {

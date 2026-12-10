@@ -7,3 +7,4 @@ export * from './agent.js';
 export * from './advice.js';
 export * from './investigation.js';
 export * from './dlq.js';
+export * from './api.js';
