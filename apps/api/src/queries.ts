@@ -429,6 +429,8 @@ export interface InvestigationRow {
   inserted_at: Date | string;
   report?: unknown;
   total?: string | number;
+  agent_count?: number | string;
+  degraded?: boolean;
 }
 
 export function mapInvestigationSummary(row: InvestigationRow) {
@@ -440,6 +442,9 @@ export function mapInvestigationSummary(row: InvestigationRow) {
     riskLevel: row.risk_level,
     riskScore: num(row.risk_score),
     headline: row.headline,
+    source: row.source,
+    agentCount: num(row.agent_count ?? 0),
+    degraded: row.degraded === true,
   };
 }
 
@@ -451,7 +456,10 @@ export async function readInvestigations(
 ): Promise<{ total: number; rows: ReturnType<typeof mapInvestigationSummary>[] }> {
   const result = await db.query<InvestigationRow>(
     `SELECT investigation_id, alert_id, symbol, created_at,
-            risk_level, risk_score, headline, count(*) OVER() AS total
+            risk_level, risk_score, headline, source,
+            jsonb_array_length(report->'findings') AS agent_count,
+            (report->'degradedFlags') <> '[]'::jsonb AS degraded,
+            count(*) OVER() AS total
      FROM investigations
      WHERE ($1::text[] IS NULL OR symbol = ANY($1::text[]))
      ORDER BY created_at DESC

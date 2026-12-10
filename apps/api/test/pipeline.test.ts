@@ -49,8 +49,9 @@ describe('service health urls', () => {
     const config = loadConfig();
     const urls = serviceHealthUrls(config);
 
-    expect(urls.map((entry) => entry.name)).toEqual(['producer', 'processor', 'sink']);
+    expect(urls.map((entry) => entry.name)).toEqual(['producer', 'processor', 'sink', 'agents']);
     expect(urls[0]?.url).toContain(`:${config.services.producerPort}/healthz`);
     expect(urls[2]?.url).toContain(`:${config.services.sinkPort}/healthz`);
+    expect(urls[3]?.url).toContain(`:${config.services.agentsPort}/healthz`);
   });
 });

@@ -42,6 +42,9 @@ export const configSchema = z
       name: z.string().min(1),
       env: envSchema,
       logLevel: logLevelSchema,
+      version: z.string().min(1),
+      commit: z.string().min(1),
+      repositoryUrl: urlString,
     }),
     api: z.object({
       port: z.number().int().min(1).max(65535),
@@ -61,6 +64,15 @@ export const configSchema = z
     }),
     runtime: z.object({
       replayMode: z.boolean(),
+    }),
+    /**
+     * Optional product surfaces that need a backend before they can be shown.
+     * The web app hides a nav item when its flag is off, so an unfinished
+     * feature is never advertised.
+     */
+    features: z.object({
+      replay: z.boolean(),
+      evaluation: z.boolean(),
     }),
     kafka: z.object({
       brokers: z.array(z.string().min(1)).min(1),
@@ -423,6 +435,8 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
 
   setFromEnv(root, env, 'NODE_ENV', ['app', 'env']);
   setFromEnv(root, env, 'LOG_LEVEL', ['app', 'logLevel']);
+  setFromEnv(root, env, 'APP_COMMIT', ['app', 'commit']);
+  setFromEnv(root, env, 'APP_VERSION', ['app', 'version']);
   setFromEnv(root, env, 'API_PORT', ['api', 'port'], parseNumber);
   setFromEnv(root, env, 'CORS_ORIGINS', ['api', 'corsOrigins'], parseCsv);
   setFromEnv(root, env, 'ADMIN_API_TOKEN', ['api', 'adminToken']);
@@ -434,6 +448,8 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   if (env.REPLAY_MODE !== undefined && env.REPLAY_MODE !== '') {
     setPath(root, ['runtime', 'replayMode'], parseBoolean(env.REPLAY_MODE));
   }
+  setFromEnv(root, env, 'FEATURE_REPLAY', ['features', 'replay'], parseBoolean);
+  setFromEnv(root, env, 'FEATURE_EVALUATION', ['features', 'evaluation'], parseBoolean);
 
   setFromEnv(root, env, 'KAFKA_BROKERS', ['kafka', 'brokers'], parseCsv);
   setFromEnv(root, env, 'KAFKA_CLIENT_ID', ['kafka', 'clientId']);

@@ -278,6 +278,87 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** The episode id already contains the symbol, but the field makes the comparison explicit in the stored report and keeps the report honest when the model widens the search.
 - **Impact:** `packages/schemas/src/investigation.ts`; `packages/agents-core/src/graph/graph.ts`; `apps/web/src/pages/AgentsPage.tsx`.
 
+### A32 - The web app stays on React 18
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The redesign plan allows React 19 "only if it causes zero code churn", otherwise React 18 stays. The current web app is on React 18.
+- **Assumption:** The web app stays on React 18.3.1. `react-router` 7.18.7 and `@tanstack/react-query` 5.108.7 both support React 18, so no upgrade is needed for the redesign.
+- **Rationale:** React 19 would touch the render tree, the Radix primitives and the test setup for no user-visible gain. The plan explicitly prefers zero churn over the newest major version.
+- **Impact:** `apps/web/package.json`.
+
+### A33 - The shadcn-style primitives are copied into the repository, not installed as a kit
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan asks for "shadcn-style Radix primitives copied into the repo". Copying them needs extra runtime packages, and the plan says to ask before adding unnamed dependencies.
+- **Assumption:** The web app depends on the six Radix packages named in the plan (`react-dialog`, `react-tabs`, `react-tooltip`, `react-popover`, `react-sheet` via `react-dialog`, `react-accordion`), plus `react-slot`, `class-variance-authority`, `tailwind-merge` and `clsx` - the exact dependency set of the shadcn/ui primitives being copied. The component source lives in `apps/web/src/components/ui/`.
+- **Rationale:** These are the packages the plan names; nothing is added beyond them. The primitives are local files, so they can be edited to match the design tokens instead of being overridden.
+- **Impact:** `apps/web/package.json`; `apps/web/src/components/ui/`.
+
+### A34 - `llm.mode` is derived from configuration, never stored
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan requires an AI-mode badge "backed by `/api/config`", but the mode is not a stored field anywhere.
+- **Assumption:** `GET /api/config` returns `llm.mode` derived from the running configuration: `replay` is true -> `recorded`; otherwise a configured provider key is present -> `live` plus `llm.model`; otherwise `stub`. The mode is never persisted and never inferred by the browser.
+- **Rationale:** The badge must not be able to claim "live" when the agents service would fall back to its deterministic path. Deriving it from the same configuration the agents service reads keeps the two in agreement.
+- **Impact:** `apps/api/src/app.ts`; `packages/config/src/index.ts`.
+
+### A35 - `/api/config` is the single public source for thresholds, weights and version
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan forbids hard-coded thresholds, model ids and URLs in the web app, and asks for the detector thresholds on the market chart.
+- **Assumption:** `/api/config` also returns `app.{version,commit,repositoryUrl}`, `risk.weights`, `risk.bands` and the detector thresholds it already returned. The web app reads them from that response and renders no literal threshold, model id or URL.
+- **Rationale:** One endpoint keeps the web app and the running services in agreement, and it removes the only remaining hard-coded numbers from the market chart.
+- **Impact:** `apps/api/src/app.ts`; `packages/schemas/src/api.ts`; `apps/web/src/lib/queries.ts`.
+
+### A36 - `GET /api/limitations` reads the committed limitations file
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan requires a limitations section on the "How it works" and "Evidence" pages, but the limitations live in `docs/limitations.md`.
+- **Assumption:** The API reads `docs/limitations.md` at runtime and returns it as a structured list of sections. The web app renders that response and keeps no copy of the text.
+- **Rationale:** A second copy of the limitations in the UI would drift from the document that the operators read, and the file is the honest place for what the system cannot do.
+- **Impact:** `apps/api/src/limitations.ts`; `apps/api/src/app.ts`.
+
+### A37 - The agents service is part of the health list
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan says the agents service must be shown in the system status.
+- **Assumption:** `serviceHealthUrls` includes the agents service, using `config.services.agentsPort`. The pipeline page reports it with the same status words as the other services.
+- **Rationale:** The agents service only runs on demand, so an empty consumer group is normal; the health entry reports reachability, not activity.
+- **Impact:** `apps/api/src/pipeline.ts`; `apps/api/test/pipeline.test.ts`.
+
+### A38 - The investigation list carries the agent count and the degraded marker
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** The plan asks the investigations list to show how many agents ran and to mark a degraded investigation, but the stored summary did not expose either.
+- **Assumption:** `investigationSummarySchema` gains `source`, `agentCount` and `degraded`. The API derives `agentCount` from `jsonb_array_length(report->'findings')` and `degraded` from a non-empty `report->'degradedFlags'`. Both are read from the stored report, so nothing is computed in the browser.
+- **Rationale:** The browser never computes detector outputs, and the list needs those two facts to render the row. Deriving them in the query keeps the single source of truth in the stored report.
+- **Impact:** `apps/api/src/queries.ts`; `packages/schemas/src/api.ts`.
+
+### A39 - The running-investigations endpoint is optional while the event store is absent
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0; superseded when W4 stores the events
+- **Question:** The plan wants running investigations listed first, but that needs the `investigation_events` table from W4.
+- **Assumption:** The web app calls `GET /api/investigations/running` and treats a `404` as "nothing is running". Until W4 stores the events, the endpoint does not exist and the section stays empty. No placeholder rows are ever shown.
+- **Rationale:** A fake "running" row would be exactly the fabricated data the plan forbids.
+- **Impact:** `apps/web/src/lib/queries.ts`; `apps/web/src/pages/InvestigationsPage.tsx`; W4.
+
+### A40 - The web bundle is split by library, not by a catch-all vendor chunk
+
+- **Date:** 2026-12-10
+- **Status:** Locked for W0
+- **Question:** Route-level splitting alone left a 517 kB main chunk, above Vite's 500 kB warning.
+- **Assumption:** `manualChunks` names the schema, Radix, query, icon, React and chart libraries and returns `undefined` for everything else. A catch-all "vendor" chunk was rejected: it created a circular chunk graph and was still over the warning limit.
+- **Rationale:** The named chunks are the stable boundaries; the charting library is the largest single dependency and deserves its own file. Anything unlisted is left to Rollup so the chunk graph stays acyclic.
+- **Impact:** `apps/web/vite.config.ts`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

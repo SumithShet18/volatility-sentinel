@@ -107,6 +107,9 @@ describe('configuration', () => {
       name: 'volatility-sentinel',
       env: 'production',
       logLevel: 'debug',
+      version: '0.1.0',
+      commit: 'unknown',
+      repositoryUrl: 'https://github.com/SumithShet18/volatility-sentinel',
     });
     expect(config.api.port).toBe(4000);
     expect(config.api.corsOrigins).toEqual(['https://one.example', 'https://two.example']);

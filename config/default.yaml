@@ -2,6 +2,11 @@ app:
   name: volatility-sentinel
   env: development
   logLevel: info
+  version: 0.1.0
+  # Replaced at build or deploy time with the running commit; "unknown" is shown
+  # honestly when it is not set.
+  commit: unknown
+  repositoryUrl: https://github.com/SumithShet18/volatility-sentinel
 
 api:
   port: 3001
@@ -23,6 +28,12 @@ services:
 runtime:
   # Replay mode reads and writes the *-replay topics without touching live state.
   replayMode: false
+
+features:
+  # The Replay Lab needs the P4 replay runner; the Evidence page needs the
+  # committed evaluation results. Both stay hidden until the backend exists.
+  replay: false
+  evaluation: false
 
 kafka:
   brokers:

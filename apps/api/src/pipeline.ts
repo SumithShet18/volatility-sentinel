@@ -66,6 +66,7 @@ export function serviceHealthUrls(config: AppConfig): Array<{ name: string; url:
     { name: 'producer', url: `http://${host}:${config.services.producerPort}/healthz` },
     { name: 'processor', url: `http://${host}:${config.services.processorPort}/healthz` },
     { name: 'sink', url: `http://${host}:${config.services.sinkPort}/healthz` },
+    { name: 'agents', url: `http://${host}:${config.services.agentsPort}/healthz` },
   ];
 }
 

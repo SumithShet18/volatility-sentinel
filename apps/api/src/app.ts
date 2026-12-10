@@ -9,8 +9,25 @@ import Fastify, { type FastifyReply } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import { configVersion, type AppConfig } from '@volsentry/config';
-import { symbolSchema, investigationRequestSchema, type Symbol } from '@volsentry/schemas';
+import {
+  alertsResponseSchema,
+  candlesResponseSchema,
+  configResponseSchema,
+  episodesResponseSchema,
+  healthResponseSchema,
+  investigationResponseSchema,
+  investigationsResponseSchema,
+  liveResponseSchema,
+  limitationsResponseSchema,
+  pipelineResponseSchema,
+  symbolSchema,
+  thresholdsResponseSchema,
+  volatilityResponseSchema,
+  investigationRequestSchema,
+  type Symbol,
+} from '@volsentry/schemas';
 import { docsHtml } from './docs.js';
+import { readLimitations } from './limitations.js';
 import { createApiMetrics } from './metrics.js';
 import type { PipelineMonitor } from './pipeline.js';
 import {
@@ -34,30 +51,19 @@ import {
 import {
   acceptedResponseSchema,
   alertsQuerySchema,
-  alertsResponseSchema,
   candlesQuerySchema,
-  candlesResponseSchema,
-  configResponseSchema,
   decisionBodySchema,
   episodesQuerySchema,
-  episodesResponseSchema,
-  healthResponseSchema,
   investigationParamsSchema,
-  investigationResponseSchema,
   investigationsQuerySchema,
-  investigationsResponseSchema,
   liveQuerySchema,
-  liveResponseSchema,
   manualInvestigationBodySchema,
   manualInvestigationResponseSchema,
-  pipelineResponseSchema,
   proposalParamsSchema,
   proposalResponseSchema,
   proposalsQuerySchema,
   streamQuerySchema,
-  thresholdsResponseSchema,
   volatilityQuerySchema,
-  volatilityResponseSchema,
 } from './schemas.js';
 import type { StreamChannel, StreamHub } from './stream.js';
 
@@ -113,6 +119,22 @@ function safeEqual(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Describes how the agent layer is answering right now, without exposing a
+ * key. A replay run uses recorded answers, a configured provider key means a
+ * live model, and no key means the deterministic rule-based fallback.
+ */
+function llmMode(config: AppConfig): { mode: 'live' | 'recorded' | 'stub'; model?: string } {
+  if (config.runtime.replayMode) return { mode: 'recorded' };
+  const primary = config.agents.primaryProvider;
+  const key =
+    primary === 'gemini'
+      ? config.agents.secrets.geminiApiKey
+      : config.agents.secrets.openrouterApiKey;
+  if (!key) return { mode: 'stub' };
+  return { mode: 'live', model: config.agents.models[primary] };
 }
 
 export async function buildApp(deps: AppDependencies) {
@@ -215,12 +237,40 @@ export async function buildApp(deps: AppDependencies) {
       },
     },
     async () => ({
-      app: { name: config.app.name, env: config.app.env },
+      app: {
+        name: config.app.name,
+        env: config.app.env,
+        version: config.app.version,
+        commit: config.app.commit,
+        repositoryUrl: config.app.repositoryUrl,
+      },
       symbols: config.binance.symbols,
       replay: config.runtime.replayMode,
       configVersion: configVersion(config.detector),
       detector: { ...config.detector },
+      llm: llmMode(config),
+      news: { provider: config.agents.news.provider },
+      features: {
+        replay: config.features.replay,
+        evaluation: config.features.evaluation,
+      },
+      risk: {
+        weights: config.agents.tools.risk.weights,
+        bands: config.agents.tools.risk.bands,
+      },
     }),
+  );
+
+  app.get(
+    '/api/limitations',
+    {
+      schema: {
+        tags: ['read'],
+        summary: 'Known limitations, read from the project documentation',
+        response: { 200: outputSchema(limitationsResponseSchema) },
+      },
+    },
+    async () => ({ limitations: readLimitations() }),
   );
 
   app.get(
@@ -647,7 +697,9 @@ export async function buildApp(deps: AppDependencies) {
     });
     app.setNotFoundHandler((request, reply) => {
       const url = request.raw.url ?? '';
-      if (url.startsWith('/api') || url.startsWith('/docs') || url.startsWith('/openapi')) {
+      // Everything that is not the single-page app keeps its own 404 shape.
+      const apiPaths = ['/api', '/docs', '/openapi', '/healthz', '/readyz', '/metrics'];
+      if (apiPaths.some((prefix) => url.startsWith(prefix))) {
         return reply.code(404).send({ error: 'not_found' });
       }
       return reply.sendFile('index.html');
