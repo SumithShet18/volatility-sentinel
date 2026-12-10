@@ -33,8 +33,13 @@ export function buildRecommendedActions(state: InvestigationStateType): string[]
     actions.push('Treat this report as degraded and review its flags before relying on it.');
   }
   if (state.sources.length === 0) {
+    // Say which of the two happened: the route never ran news intelligence, or
+    // it ran and the window held no dated result.
+    const newsRan = state.route?.selected.includes('news_intelligence') ?? false;
     actions.push(
-      'No dated news evidence was available; do not attribute the move to a catalyst without further evidence.',
+      newsRan
+        ? 'News intelligence ran and found no dated evidence in the window; do not attribute the move to a catalyst without further evidence.'
+        : 'News intelligence was not run for this episode, so no catalyst was checked; do not attribute the move to a catalyst without further evidence.',
     );
   }
   return actions;

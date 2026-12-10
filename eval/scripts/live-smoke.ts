@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createToolDatabase, readAlertSignal } from '@volsentry/agents-core';
 import { createInvestigationRunner } from '../../apps/agents/src/runner.js';
+import { createTelegramNotifier } from '../../apps/agents/src/telegram.js';
 import { loadConfig } from '@volsentry/config';
 
 const configPath = fileURLToPath(new URL('../../config/default.yaml', import.meta.url));
@@ -28,12 +29,56 @@ await toolDb.verify();
 const loaded = await readAlertSignal(pool, alertId, alertType);
 if (loaded === null) throw new Error(`alert ${alertId}/${alertType} not found`);
 
+// The real notifier, with the fetch wrapped so the Telegram response (message
+// id, status) is recorded without changing the production delivery path.
+const telegram: {
+  enabled: boolean;
+  attempted: boolean;
+  sent: boolean;
+  messageId?: number;
+  status?: number;
+  error?: string;
+  skipped?: string;
+} = { enabled: false, attempted: false, sent: false };
+
+const notifier = createTelegramNotifier({
+  config: config.telegram,
+  fetch: async (input, init) => {
+    const response = await fetch(input, init);
+    telegram.attempted = true;
+    telegram.status = response.status;
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => undefined)) as { result?: { message_id?: number } } | undefined;
+    if (typeof body?.result?.message_id === 'number') telegram.messageId = body.result.message_id;
+    telegram.sent = response.ok;
+    return response;
+  },
+});
+telegram.enabled = notifier.enabled;
+
 const runner = createInvestigationRunner({
   config,
   db: pool,
   toolDb,
   publish: async () => undefined,
-  notify: async () => undefined,
+  notify: async (report) => {
+    if (!notifier.enabled) {
+      telegram.skipped = 'telegram is not enabled in the config';
+      return;
+    }
+    if (report.risk.level !== 'High' && report.risk.level !== 'Critical') {
+      telegram.skipped = `risk level ${report.risk.level} is not sent to Telegram`;
+      return;
+    }
+    try {
+      await notifier.notify(report);
+    } catch (error) {
+      telegram.error = error instanceof Error ? error.message : String(error);
+      telegram.sent = false;
+    }
+  },
   logger: { warn: (obj, message) => console.error(message, obj) },
 });
 
@@ -59,6 +104,7 @@ console.log(
       groundedness: report.groundedness,
       usage: report.usage,
       durationMs: Date.now() - started,
+      telegram,
       trace: report.trace.map((entry) => ({
         node: entry.node,
         status: entry.status,

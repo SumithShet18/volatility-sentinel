@@ -155,6 +155,7 @@ describe('failure injection produces valid, explicitly degraded reports', () => 
     expect(investigationReportSchema.safeParse(report).success).toBe(true);
     expect(report.degradedFlags).toContain('news_unconfigured');
     expect(report.sources).toEqual([]);
-    expect(report.recommendedActions.join(' ')).toContain('No dated news evidence');
+    // The route never ran news intelligence, and the action says exactly that.
+    expect(report.recommendedActions.join(' ')).toContain('News intelligence was not run');
   });
 });

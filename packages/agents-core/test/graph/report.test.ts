@@ -199,6 +199,22 @@ describe('investigation report builder', () => {
     const actions = buildRecommendedActions(state);
     expect(actions[0]).toContain('Continue monitoring BTCUSDT');
     expect(actions.join(' ')).toContain('degraded');
-    expect(actions.join(' ')).toContain('No dated news evidence');
+    // The policy route never ran news intelligence here, and the action says so.
+    expect(actions.join(' ')).toContain('News intelligence was not run');
+  });
+
+  it('separates a skipped news run from a news run with no result', async () => {
+    const state = await terminalState();
+    if (state.route === null) throw new Error('the terminal state must carry a route');
+    const withNews: InvestigationStateType = {
+      ...state,
+      route: { ...state.route, selected: [...state.route.selected, 'news_intelligence'] },
+    };
+    expect(buildRecommendedActions(withNews).join(' ')).toContain(
+      'News intelligence ran and found no dated evidence',
+    );
+    expect(buildRecommendedActions(state).join(' ')).toContain(
+      'News intelligence was not run for this episode',
+    );
   });
 });
