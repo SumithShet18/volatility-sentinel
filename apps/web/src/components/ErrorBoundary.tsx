@@ -24,19 +24,19 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
-        <div className="max-w-lg space-y-3 rounded-xl border border-rose-800/60 bg-slate-900 p-6 text-center">
-          <AlertTriangle className="mx-auto text-rose-400" />
-          <h1 className="text-lg font-bold text-slate-100">The dashboard crashed</h1>
-          <p className="text-xs text-slate-400">
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <div className="surface max-w-lg space-y-3 p-6 text-center">
+          <AlertTriangle className="mx-auto text-danger" aria-hidden="true" />
+          <h1 className="text-lg font-bold text-fg">The page crashed</h1>
+          <p className="text-sm text-muted">
             An unexpected rendering error occurred. Reload the page to reconnect to the API.
           </p>
-          <pre className="max-h-40 overflow-auto rounded bg-slate-950 p-3 text-left text-[11px] text-rose-300">
+          <pre className="max-h-40 overflow-auto rounded bg-panel-muted p-3 text-left font-mono text-xs text-danger">
             {this.state.error.message}
           </pre>
           <button
             onClick={() => window.location.reload()}
-            className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+            className="rounded-md border border-line bg-panel-muted px-3 py-1.5 text-sm text-fg hover:bg-line"
           >
             Reload
           </button>

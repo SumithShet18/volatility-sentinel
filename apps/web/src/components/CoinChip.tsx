@@ -1,22 +1,23 @@
-import type { Symbol } from '../lib/api';
+import type { Symbol } from '@volsentry/schemas';
+import { cn } from './ui/utils';
 
 const CONFIG: Record<Symbol, { label: string; dot: string; text: string; ring: string }> = {
   BTCUSDT: {
     label: 'BTC',
-    dot: 'bg-amber-400',
-    text: 'text-amber-300',
+    dot: 'bg-amber-500',
+    text: 'text-amber-600 dark:text-amber-300',
     ring: 'border-amber-500/40',
   },
   ETHUSDT: {
     label: 'ETH',
-    dot: 'bg-indigo-400',
-    text: 'text-indigo-300',
+    dot: 'bg-indigo-500',
+    text: 'text-indigo-600 dark:text-indigo-300',
     ring: 'border-indigo-500/40',
   },
   SOLUSDT: {
     label: 'SOL',
-    dot: 'bg-violet-400',
-    text: 'text-violet-300',
+    dot: 'bg-violet-500',
+    text: 'text-violet-600 dark:text-violet-300',
     ring: 'border-violet-500/40',
   },
 };
@@ -37,11 +38,16 @@ export function CoinChip({ symbol, size = 'md', showName = false }: Props) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-md border bg-slate-950/70 font-mono font-bold ${config.ring} ${config.text} ${sizes[size]}`}
+      className={cn(
+        'inline-flex items-center rounded-md border bg-panel font-mono font-bold',
+        config.ring,
+        config.text,
+        sizes[size],
+      )}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${config.dot}`} />
+      <span className={cn('h-1.5 w-1.5 rounded-full', config.dot)} aria-hidden="true" />
       {config.label}
-      {showName && <span className="font-sans font-medium text-slate-400">/USDT</span>}
+      {showName && <span className="font-sans font-medium text-muted">/USDT</span>}
     </span>
   );
 }

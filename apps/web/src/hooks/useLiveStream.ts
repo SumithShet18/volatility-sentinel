@@ -1,26 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type AlertRow, type InvestigationDetail, type VolatilityPoint } from '../lib/api';
+import { streamUrl } from '../lib/api';
+
+export type LiveChannel = 'volatility' | 'alerts' | 'investigations' | 'investigation-events';
 
 export interface LiveEvent {
-  channel: 'volatility' | 'alerts' | 'investigations';
-  data: VolatilityPoint | AlertRow | InvestigationDetail['report'];
+  channel: LiveChannel;
+  data: unknown;
 }
 
-/** Subscribes to the API server-sent event stream with automatic reconnects. */
+/**
+ * Subscribes to the API server-sent event stream with automatic reconnects.
+ * The stream only invalidates or patches cached server state; it is never
+ * rendered on its own.
+ */
 export function useLiveStream(
   onEvent: (event: LiveEvent) => void,
-  channels: Array<LiveEvent['channel']> = ['volatility', 'alerts'],
+  channels: LiveChannel[] = ['volatility', 'alerts'],
 ): { connected: boolean; error: string | null } {
   const handler = useRef(onEvent);
   handler.current = onEvent;
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const channelKey = channels.join(',');
 
   useEffect(() => {
-    const source = new EventSource(api.streamUrl(channels));
+    const source = new EventSource(streamUrl(channels));
     let disposed = false;
 
-    const parse = (channel: LiveEvent['channel']) => (event: MessageEvent<string>) => {
+    const parse = (channel: LiveChannel) => (event: MessageEvent<string>) => {
       try {
         handler.current({ channel, data: JSON.parse(event.data) });
       } catch {
@@ -41,7 +48,7 @@ export function useLiveStream(
     source.onerror = () => {
       if (disposed) return;
       setConnected(false);
-      setError('Live stream disconnected; the browser will retry.');
+      setError('The live connection dropped. The page will retry.');
     };
 
     return () => {
@@ -51,7 +58,8 @@ export function useLiveStream(
       }
       source.close();
     };
-  }, [channels.join(',')]);
+    // `channels` is rebuilt on every render, so the joined key drives the effect.
+  }, [channelKey]);
 
   return { connected, error };
 }
