@@ -33,6 +33,7 @@
     "archive:quality": "npm run data-quality -w @volsentry/sink --",
     "archive:index": "npm run build-index -w @volsentry/sink --",
     "analogue:prove": "tsx eval/scripts/prove-analogue-index.ts",
+    "agents:live-smoke": "tsx eval/scripts/live-smoke.ts",
     "news:cassettes": "tsx eval/scripts/fetch-news-cassettes.ts",
     "verify-replay": "npm run verify-replay -w @volsentry/sink",
     "dev:producer": "npm run dev -w @volsentry/producer",
