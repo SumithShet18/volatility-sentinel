@@ -12,7 +12,12 @@ import {
   TriangleAlert,
   XCircle,
 } from 'lucide-react';
-import type { AgentId, InvestigationReport, ThresholdProposal } from '@volsentry/schemas';
+import type {
+  AgentId,
+  InvestigationEvent,
+  InvestigationReport,
+  ThresholdProposal,
+} from '@volsentry/schemas';
 import { AgentGraph, type AgentNode, type NodeState } from '../components/AgentGraph';
 import { EmptyState, ErrorNotice, Loading } from '../components/AsyncState';
 import { CoinChip } from '../components/CoinChip';
@@ -128,22 +133,54 @@ export default function CaseFilePage() {
     });
   }, [detail, report]);
 
-  if (investigation.isPending) {
+  if (investigation.isPending && events.isPending) {
     return <Loading label="Loading the case file…" />;
   }
 
-  if (investigation.isError) {
-    return (
-      <div className="space-y-4">
-        <ErrorNotice message={investigation.error.message} />
-        <Link to="/investigations" className="text-sm text-brand hover:underline">
-          Back to the investigations
-        </Link>
-      </div>
-    );
-  }
+  const liveEvents = events.data?.events ?? [];
 
+  // An investigation that is still running has no report yet. The live
+  // timeline is the case file at that point, so the page shows it instead of
+  // an empty state.
   if (!detail || !report) {
+    if (liveEvents.length > 0) {
+      return (
+        <div className="space-y-4">
+          <header className="max-w-3xl">
+            <Link
+              to="/investigations"
+              className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              All investigations
+            </Link>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+              This investigation is running
+            </h1>
+            <p className="mt-2 text-base leading-relaxed text-muted">
+              The agents are working now. This page updates itself as each step is recorded.
+            </p>
+          </header>
+          <Card className="p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <Loader2 size={16} className="animate-spin text-brand" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-fg">What has happened so far</h2>
+            </div>
+            <Timeline events={liveEvents} />
+          </Card>
+        </div>
+      );
+    }
+    if (investigation.isError) {
+      return (
+        <div className="space-y-4">
+          <ErrorNotice message={investigation.error.message} />
+          <Link to="/investigations" className="text-sm text-brand hover:underline">
+            Back to the investigations
+          </Link>
+        </div>
+      );
+    }
     return (
       <EmptyState
         title="This case file is not available"
@@ -621,21 +658,36 @@ export default function CaseFilePage() {
                 <History size={15} aria-hidden="true" />
                 What happened while it ran
               </h3>
-              <ol className="mt-2 space-y-1">
-                {events.data.events.map((event) => (
-                  <li key={event.seq} className="flex gap-2 text-sm text-muted">
-                    <span className="font-mono text-xs text-muted/70">
-                      {formatTimestamp(event.ts, false)}
-                    </span>
-                    <span>{event.summary}</span>
-                  </li>
-                ))}
-              </ol>
+              <Timeline events={events.data.events} />
             </Card>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** The recorded steps of one investigation, oldest first. */
+function Timeline({ events }: { events: InvestigationEvent[] }) {
+  return (
+    <ol className="mt-2 space-y-1">
+      {events.map((event) => (
+        <li key={event.seq} className="flex gap-2 text-sm text-muted">
+          <span className="font-mono text-xs text-muted/70">
+            {formatTimestamp(event.ts, false)}
+          </span>
+          <span>
+            {event.summary}
+            {event.degraded && (
+              <span className="ml-1 inline-flex items-center gap-1 text-xs text-warn">
+                <TriangleAlert size={11} aria-hidden="true" />
+                degraded
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

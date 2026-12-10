@@ -359,6 +359,51 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** The named chunks are the stable boundaries; the charting library is the largest single dependency and deserves its own file. Anything unlisted is left to Rollup so the chunk graph stays acyclic.
 - **Impact:** `apps/web/vite.config.ts`.
 
+### A41 - The progress feed is stored in Postgres and published to Kafka
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W4
+- **Question:** The plan asks for a live Case File timeline over SSE, but the agents service writes to Postgres and publishes to Kafka while the API only reads Postgres and consumes Kafka. Which side owns the event?
+- **Assumption:** The agents service is the writer. It stores every event in `investigation_events` and then publishes the same event to the `crypto-investigation-events` topic. The API is the reader: it serves the stored events over `GET /api/investigations/:id/events` and forwards the published events to the SSE channel `investigation-events`. The browser never renders a stream frame directly; the frame only invalidates the cached queries (assumption A33).
+- **Rationale:** Storing first means the timeline survives a reconnect and can be rebuilt after the fact, and a broker outage degrades the live view without losing the record. One writer keeps the sequence authoritative.
+- **Impact:** `packages/agents-core/src/events.ts`; `packages/messaging/src/topics.ts`; `apps/agents/src/{runner,index}.ts`; `apps/api/src/{app,queries,stream}.ts`; `infra/db/migrations/0013_investigation_events.sql`.
+
+### A42 - The event sequence is allocated by the database, not by the graph
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W4
+- **Question:** The specialists run in parallel, so the order of the events inside one investigation is decided by the scheduler, not by the code that emits them. What orders the timeline?
+- **Assumption:** `investigation_event_counters` holds the next sequence number per investigation. Every insert is one atomic upsert that returns the allocated number, so two parallel specialists can never claim the same `seq`. The table has a global `event_id BIGSERIAL`; that id is the SSE resume cursor, because a per-investigation number is not unique across investigations.
+- **Rationale:** A counter allocated in the database survives a restart and cannot collide. The two ids answer two different questions: `seq` orders one case, `event_id` orders the whole stream.
+- **Impact:** `packages/agents-core/src/events.ts`; `infra/db/migrations/0013_investigation_events.sql`.
+
+### A43 - The running list is derived from the stored events
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W4
+- **Question:** The plan wants a "running now" list, but there is no separate run registry.
+- **Assumption:** The list is a query over `investigation_events`: the first event (`seq = 0`) carries the alert id and the asset, and an investigation is running while its newest event is not `completed` or `failed`. A run whose newest event is older than ten minutes is dropped, so a crashed run does not stay on the list forever. No row is ever written by a different path, so the list cannot show an investigation that did not start.
+- **Rationale:** One table is the only record of a run, and a stale-window rule turns a crashed run into an absent one instead of a permanent spinner.
+- **Impact:** `apps/api/src/queries.ts` (`readRunningInvestigations`); `apps/api/src/app.ts`.
+
+### A44 - A redelivered alert replans the same investigation
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W4
+- **Question:** `agent_plans` has two unique keys: `plan_id` and `(investigation_id, revision)`. The store only handled the first, so a redelivered alert failed with a duplicate-key error on the second.
+- **Assumption:** The plan store uses `ON CONFLICT DO NOTHING` without a conflict target, so either key makes the insert a no-op. The first stored plan for an investigation and revision stays the record.
+- **Rationale:** The delivery of an alert is at-least-once, so a repeated delivery must not fail the run. The stored plan is the plan that was actually followed, so the first one is the truthful one.
+- **Impact:** `packages/agents-core/src/graph/stores.ts`.
+
+### A45 - A case file without a report shows the live timeline
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W4
+- **Question:** While an investigation runs there is no report yet, so the Case File route used to show "this case file is not available".
+- **Assumption:** The Case File route renders the recorded timeline when the events exist and the report does not, and keeps the empty state only when neither exists. The stored events are refetched from the API on every stream frame, so the page fills itself in as the agents work.
+- **Rationale:** "Watch it" is a promise the investigations list makes; the route has to honour it.
+- **Impact:** `apps/web/src/pages/CaseFilePage.tsx`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

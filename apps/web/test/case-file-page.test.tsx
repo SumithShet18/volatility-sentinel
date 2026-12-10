@@ -129,4 +129,78 @@ describe('CaseFilePage', () => {
     // A forward outcome that was not known at alert time must not show a number.
     expect(screen.getByText('not yet known at alert time')).toBeTruthy();
   });
+
+  it('shows the live timeline while the investigation is still running', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/investigations/inv-2/events')) {
+          return jsonResponse({
+            investigationId: 'inv-2',
+            events: [
+              {
+                investigationId: 'inv-2',
+                alertId: 'BTCUSDT-2',
+                symbol: 'BTCUSDT',
+                seq: 0,
+                type: 'plan_created',
+                stage: 'planned',
+                node: 'supervisor',
+                summary: 'The plan was written: Anomaly investigator, Risk assessor, Reporter.',
+                payload: {},
+                degraded: false,
+                ts: '2026-10-01T00:00:00.000Z',
+              },
+              {
+                investigationId: 'inv-2',
+                alertId: 'BTCUSDT-2',
+                symbol: 'BTCUSDT',
+                seq: 1,
+                type: 'node_finished',
+                stage: 'specialist_completed',
+                node: 'anomaly_investigator',
+                summary: 'Anomaly investigator finished (degraded).',
+                payload: {},
+                degraded: true,
+                ts: '2026-10-01T00:00:05.000Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/api/investigations/inv-2')) {
+          return new Response(JSON.stringify({ error: 'not_found' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return jsonResponse({});
+      }),
+    );
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <OperatorProvider>
+          <MemoryRouter initialEntries={['/investigations/inv-2']}>
+            <Routes>
+              <Route path="/investigations/:id" element={<CaseFilePage />} />
+            </Routes>
+          </MemoryRouter>
+        </OperatorProvider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('This investigation is running')).toBeTruthy());
+
+    expect(
+      screen.getByText('The plan was written: Anomaly investigator, Risk assessor, Reporter.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Anomaly investigator finished (degraded).')).toBeTruthy();
+    // A degraded step must say so in words, not only in colour.
+    expect(screen.getByText('degraded')).toBeTruthy();
+  });
 });

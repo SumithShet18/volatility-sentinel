@@ -53,10 +53,6 @@ export default function OverviewPage() {
   const latestRow = detail.data?.report ?? null;
   const agentsRun = latestRow?.findings.length ?? 0;
 
-  const degradedServices = (pipeline.data?.services ?? []).filter(
-    (service) => service.status !== 'ok',
-  );
-
   if (investigations.isError) {
     return <ErrorNotice message={investigations.error.message} />;
   }
@@ -246,13 +242,7 @@ export default function OverviewPage() {
               {health.data?.replay ? 'Running in replay mode' : 'Running on live market data'}
             </span>
             <AiModeBadge config={config.data} />
-            <span className="text-muted">
-              {degradedServices.length === 0
-                ? 'All services are healthy.'
-                : `${degradedServices.length} service(s) are not reachable: ${degradedServices
-                    .map((service) => service.name)
-                    .join(', ')}.`}
-            </span>
+            <span className="text-muted">{serviceSentence(pipeline)}</span>
           </div>
         </Card>
       </section>
@@ -288,4 +278,23 @@ function StepCard({
       <p className="mt-2 text-xs font-medium text-brand">{status}</p>
     </li>
   );
+}
+
+/**
+ * The service line. It never claims the services are healthy before the
+ * pipeline answer has arrived: an unbacked "all good" is exactly the kind of
+ * claim the redesign forbids.
+ */
+function serviceSentence(pipeline: ReturnType<typeof usePipelineQuery>): string {
+  if (pipeline.isPending) return 'Checking the services…';
+  if (pipeline.isError) return 'The service status could not be read.';
+  const services = pipeline.data?.services ?? [];
+  if (services.length === 0) return 'The service list is empty.';
+  const degraded = services.filter((service) => service.status !== 'ok');
+  if (degraded.length === 0) {
+    return `All ${services.length} services are healthy.`;
+  }
+  return `${degraded.length} of ${services.length} services are not reachable: ${degraded
+    .map((service) => service.name)
+    .join(', ')}.`;
 }

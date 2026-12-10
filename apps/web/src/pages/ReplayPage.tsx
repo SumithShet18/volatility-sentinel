@@ -29,6 +29,7 @@ export default function ReplayPage() {
     queryKey: ['replay-events'],
     queryFn: ({ signal }) => getJson('/api/replay/events', replayEventsResponseSchema, signal),
     retry: false,
+    enabled: config.data?.features.replay === true,
   });
 
   const enabled = config.data?.features.replay === true;

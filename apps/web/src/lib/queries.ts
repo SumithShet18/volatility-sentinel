@@ -202,9 +202,9 @@ export function usePipelineQuery(): UseQueryResult<PipelineResponse> {
 }
 
 /**
- * Investigations that are still running. The endpoint only exists once live
- * progress events are stored, so a missing route is treated as "nothing is
- * running" rather than as an error.
+ * Investigations that are still running. The endpoint reads the stored
+ * progress events, so a missing route is treated as "nothing is running"
+ * rather than as an error.
  */
 export function useRunningInvestigationsQuery(): UseQueryResult<RunningInvestigationsResponse> {
   return useQuery({

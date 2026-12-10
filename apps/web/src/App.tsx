@@ -31,9 +31,18 @@ export function App() {
       if (event.channel === 'investigations') {
         void queryClient.invalidateQueries({ queryKey: ['investigations'] });
         void queryClient.invalidateQueries({ queryKey: ['investigation'] });
+        return;
+      }
+      if (event.channel === 'investigation-events') {
+        // The frame only says that something moved. The timeline, the case
+        // file and the running list are refetched from the API.
+        void queryClient.invalidateQueries({ queryKey: ['investigation-events'] });
+        void queryClient.invalidateQueries({ queryKey: ['investigation'] });
+        void queryClient.invalidateQueries({ queryKey: ['investigations'] });
+        void queryClient.invalidateQueries({ queryKey: ['investigations-running'] });
       }
     },
-    ['alerts', 'investigations'],
+    ['alerts', 'investigations', 'investigation-events'],
   );
 
   const alert = live.data?.alerts.find((row) => row.alertId === pendingAlertId) ?? null;

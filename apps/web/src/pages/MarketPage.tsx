@@ -68,7 +68,20 @@ export default function MarketPage() {
 
   const live = useLiveQuery();
   const config = useConfigQuery();
-  const candles = useCandlesQuery({ symbol, limit: 1440 });
+  // The API returns the oldest stored candles when no window is given, so the
+  // page asks for the last 24 hours of live candles explicitly.
+  const window = useMemo(() => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
+    return { from: from.toISOString(), to: to.toISOString() };
+  }, []);
+  const candles = useCandlesQuery({
+    symbol,
+    from: window.from,
+    to: window.to,
+    source: 'live',
+    limit: 1440,
+  });
   const volatility = useVolatilityQuery({ symbols: symbol, bucket: 15, limit: 288 });
   const alerts = useAlertsQuery({ symbols: symbol, limit: ALERT_PAGE, offset: alertOffset });
   const investigations = useInvestigationsQuery({ symbols: symbol, limit: 100 });

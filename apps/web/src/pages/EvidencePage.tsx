@@ -35,6 +35,7 @@ export default function EvidencePage() {
     queryKey: ['evaluation-summary'],
     queryFn: ({ signal }) => getJson('/api/evaluation/summary', evaluationSummarySchema, signal),
     retry: false,
+    enabled: config.data?.features.evaluation === true,
   });
 
   const enabled = config.data?.features.evaluation === true;
