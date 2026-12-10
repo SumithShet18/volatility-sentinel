@@ -197,6 +197,51 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** A manual re-investigation must be able to produce a second, distinct report without overwriting the original, and the rows of one investigation must agree on the id so the detail view shows its own trace.
 - **Impact:** `packages/agents-core/src/graph/{state,graph,routing}.ts`; `apps/agents/src/runner.ts`; `packages/agents-core/src/persistence.ts`.
 
+### A23 - An approved threshold proposal is advisory until a human edits config
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** Section 7.5 describes an interrupt for threshold proposals, but the admin approve route had to either apply the proposal or only record the decision.
+- **Assumption:** `POST /api/threshold-proposals/:id/approve` and `/reject` only set `status`, `decided_at` and `decided_by` (token-protected, pending-only). They never change the running detector and never write a new config version. Applying a proposal stays a manual edit of `config/default.yaml`, and the proposal's `baseConfigVersion` names the version it was written against.
+- **Rationale:** A live config write needs a versioned store, a reload path and a rollback story; inventing one would be an unverified capability. Recording the decision keeps the audit trail and the UI honest.
+- **Impact:** `apps/api/src/queries.ts` (`decideProposal`); `apps/api/src/app.ts`; `docs/AGENTS.md` §6; P5 backlog item 3.
+
+### A24 - Archive rows are sparse: every minute inside an episode, 15-minute grid outside
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** Storing every detected row for 2020-2022 means about 1.05 million rows per symbol, but the analogue tool only needs the episode starts and the surrounding distribution.
+- **Assumption:** The offline index stores a `volatility` row for every minute that falls inside a detected episode and for one row per 15-minute baseline grid step outside it, all with `source = 'archive'`. Episodes and their open/escalate/close alerts are stored for every episode. The density keeps the analogue features and forward fills available while cutting the stored rows by roughly an order of magnitude.
+- **Rationale:** The detector still runs every minute, so the episode boundaries and baseline are exact; only persistence is thinned, and a denser rebuild can overwrite the rows.
+- **Impact:** `apps/sink/src/analogue-index.ts` (`shouldStoreVolatilityRow`); `apps/sink/src/build-analogue-index.ts`; `volatility`/`episodes`/`alerts` with `source='archive'`.
+
+### A25 - Live Tavily fails closed without both a cache and a credit ledger
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** P3.6 says live Tavily must fail closed if it has no cache and ledger, but a tool could still call the provider and then lose the credit accounting.
+- **Assumption:** With the live Tavily provider selected, `grounded_news_search` returns `available: false` without calling the provider unless it was given **both** the Postgres cache and the credit ledger. The guard runs before the provider and before the per-investigation budget. Concurrent identical live searches share one `SingleFlight` call and one credit; only the leader reports the spend.
+- **Rationale:** A provider call that cannot be cached or billed can exceed the daily cap and cannot be reproduced, so refusing it is safer than a best-effort call. Single-flight keeps a parallel-specialist burst from multiplying cost.
+- **Impact:** `packages/agents-core/src/tools/news.ts`; `packages/agents-core/src/news/single-flight.ts`; `docs/limitations.md`; `packages/config` (`agents.news.cacheTtlSeconds`, `agents.news.dailyCreditCap`).
+
+### A26 - `archive` is a third source value; replay is the only special case
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** The archive index needs to live in the same `volatility`, `episodes` and `alerts` tables as live and replay rows without pretending to be either.
+- **Assumption:** `source` accepts `'live' | 'replay' | 'archive'`. Only two code sites branch on source (`apps/agents/src/runner.ts` for the news provider and `packages/agents-core/src/tools/news.ts` for the replay date rule), and both treat anything other than `'replay'` as live. Archive rows never overwrite a live row: the upsert only updates a row whose stored `source` is `'archive'`.
+- **Rationale:** Reusing the tables lets `find_similar_episodes` and `recall_past_investigations` read one schema, while `source` keeps the provenance visible in the UI and the queries. Because the archive range ends in 2022 and live rows start in 2026, their `(symbol, ts)` keys cannot collide in practice.
+- **Impact:** `infra/db/migrations/0010_archive_source.sql`; `packages/schemas/src/common.ts`; `apps/sink/src/build-analogue-index.ts`.
+
+### A27 - The archive index is an operator-run batch, not part of the live pipeline
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** Should rebuilding the analogue index be a background service or a command a person runs?
+- **Assumption:** `npm run archive:index` is the only writer of `source='archive'` volatility, episodes and alerts. It streams `source='archive'` candles from Postgres in keyset batches, runs the same `DetectorEngine` and `config.detector` the live processor uses, and upserts in batches. It is idempotent for a fixed range and config version, so a rerun repairs a partial build rather than duplicating it.
+- **Rationale:** A batch command keeps the live processor untouched, makes a rebuild reproducible from the pinned candles, and avoids a second long-running consumer that could drift from the detector.
+- **Impact:** `apps/sink/src/build-analogue-index.ts`; `package.json` (`archive:index`); `infra/db/migrations/0010_archive_source.sql`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

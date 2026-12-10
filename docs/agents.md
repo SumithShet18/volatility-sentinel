@@ -195,7 +195,7 @@ same `thread_id` after its last completed node instead of starting over.
 | Budgets | Max calls, max tokens, 30 s per node, 120 s total, daily USD cap; exceeding a budget triggers degraded mode |
 | Prompt injection | News snippets and findings are passed inside `<untrusted_data>` delimiters, a closing delimiter is neutralised, and tools cannot mutate state |
 | No trading advice | `findTradingAdvice` in `packages/schemas` rejects buy/sell, long/short, target and stop language in agent summaries and report prose |
-| Threshold proposals | Stored with rationale and evidence; applying one is an explicit admin action that writes a new config version |
+| Threshold proposals | Stored with rationale and evidence as `pending`. An admin decision (`POST /api/threshold-proposals/:id/approve` or `/reject`, token-protected) records only `status`, `decided_at` and `decided_by`. It does not change the running config and does not write a new config version; applying a threshold remains a manual edit of `config/default.yaml` (assumption A23) |
 
 ### 6.1 Where each guardrail runs
 
