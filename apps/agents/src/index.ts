@@ -69,9 +69,9 @@ const runner = createInvestigationRunner({
       messages: [
         {
           key: event.investigationId,
-          // The envelope carries the global event id so the API can use it as
-          // the SSE resume cursor.
-          value: JSON.stringify({ eventId: event.eventId, event }),
+          // The stored event carries the global event id, which the API uses
+          // as the SSE resume cursor.
+          value: JSON.stringify(event),
         },
       ],
     });

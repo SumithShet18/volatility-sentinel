@@ -265,6 +265,7 @@ export const investigationEventSchema = z
     alertId: z.string().min(1),
     symbol: symbolSchema,
     seq: z.number().int().min(0),
+    eventId: z.number().int().nonnegative(),
     type: investigationEventTypeSchema,
     stage: investigationStageSchema,
     node: z.string().min(1).nullable(),

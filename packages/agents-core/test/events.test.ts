@@ -143,6 +143,7 @@ describe('investigation event readers', () => {
       alertId: 'BTCUSDT-1',
       symbol: 'BTCUSDT',
       seq: 0,
+      eventId: 1,
       type: 'plan_created',
       stage: 'planned',
     });

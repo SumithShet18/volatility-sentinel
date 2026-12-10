@@ -311,6 +311,7 @@ describe('read API', () => {
       expect(events.json().investigationId).toBe('inv-1');
       expect(events.json().events[0]).toMatchObject({
         seq: 0,
+        eventId: 1,
         type: 'plan_created',
         node: 'supervisor',
         summary: 'The plan was written.',

@@ -1,5 +1,4 @@
 import { Kafka, type Consumer } from 'kafkajs';
-import { z } from 'zod';
 import type { AppConfig } from '@volsentry/config';
 import { decodeMessage, topicNames, topicPlan, type TopicSpec } from '@volsentry/messaging';
 import {
@@ -8,19 +7,6 @@ import {
   investigationReportSchema,
   volatilityRowSchema,
 } from '@volsentry/schemas';
-
-/**
- * The published shape of one progress event. The envelope carries the global
- * event id, which the SSE stream uses as its resume cursor.
- */
-export const investigationEventEnvelopeSchema = z
-  .object({
-    eventId: z.number().int().nonnegative(),
-    event: investigationEventSchema,
-  })
-  .strict();
-
-export type InvestigationEventEnvelope = z.infer<typeof investigationEventEnvelopeSchema>;
 
 export type StreamChannel = 'volatility' | 'alerts' | 'investigations' | 'investigation-events';
 export type StreamPayload = {
@@ -181,13 +167,14 @@ export function createStreamHub(
     }
 
     if (channel === 'investigation-events') {
-      const decoded = decodeMessage(buffer, investigationEventEnvelopeSchema);
+      const decoded = decodeMessage(buffer, investigationEventSchema);
       if (decoded.ok) {
         broadcast({
           channel,
-          symbol: decoded.value.event.symbol,
+          symbol: decoded.value.symbol,
+          // The global event id is the resume cursor of the stream.
           id: String(decoded.value.eventId),
-          data: decoded.value.event,
+          data: decoded.value,
         });
       }
       return;

@@ -162,6 +162,7 @@ describe('progress, request and usage schemas', () => {
         alertId: 'alert-1',
         symbol: 'BTCUSDT',
         seq: 0,
+        eventId: 7,
         type: 'plan_created',
         stage: 'planned',
         node: 'supervisor',

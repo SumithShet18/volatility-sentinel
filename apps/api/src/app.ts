@@ -619,10 +619,10 @@ export async function buildApp(deps: AppDependencies) {
       if (lastEventId !== null && channels.has('investigation-events')) {
         try {
           const missed = await readInvestigationEventsAfter(db, lastEventId);
-          for (const { eventId, event } of missed) {
+          for (const event of missed) {
             if (symbols && !symbols.has(event.symbol)) continue;
             reply.raw.write(
-              `event: investigation-events\nid: ${eventId}\ndata: ${JSON.stringify(event)}\n\n`,
+              `event: investigation-events\nid: ${event.eventId}\ndata: ${JSON.stringify(event)}\n\n`,
             );
           }
         } catch {

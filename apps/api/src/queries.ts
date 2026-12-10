@@ -498,6 +498,7 @@ export function mapInvestigationEvent(row: InvestigationEventRow) {
     alertId: typeof payload.alertId === 'string' ? payload.alertId : row.investigation_id,
     symbol: typeof payload.symbol === 'string' ? payload.symbol : 'BTCUSDT',
     seq: num(row.seq),
+    eventId: num(row.event_id),
     type: row.event_type,
     stage: typeof payload.stage === 'string' ? payload.stage : 'planned',
     node: row.node,
@@ -532,7 +533,7 @@ export async function readInvestigationEventsAfter(
   db: Queryable,
   afterEventId: number,
   limit = 500,
-): Promise<Array<{ eventId: number; event: ReturnType<typeof mapInvestigationEvent> }>> {
+): Promise<Array<ReturnType<typeof mapInvestigationEvent>>> {
   const result = await db.query<InvestigationEventRow>(
     `SELECT event_id, investigation_id, seq, event_type, node, summary, payload, ts
        FROM investigation_events
@@ -541,10 +542,7 @@ export async function readInvestigationEventsAfter(
       LIMIT $2`,
     [afterEventId, limit],
   );
-  return result.rows.map((row) => ({
-    eventId: num(row.event_id),
-    event: mapInvestigationEvent(row),
-  }));
+  return result.rows.map(mapInvestigationEvent);
 }
 
 export interface RunningInvestigationRow {
