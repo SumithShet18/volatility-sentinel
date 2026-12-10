@@ -10,7 +10,10 @@ import {
   PostgresUsageStore,
   buildInvestigationGraph,
   buildInvestigationReport,
+  createAgentReporterRunner,
+  createAgentRiskAssessorRunner,
   createAgentSpecialistRunner,
+  createAgentSupervisorRunner,
   createProviderAdapters,
   runInvestigation,
   selectNewsProvider,
@@ -122,7 +125,7 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
         ...(options.newId === undefined ? {} : { newCallId: options.newId }),
       });
 
-      const specialist = createAgentSpecialistRunner({
+      const agentOptions = {
         runner,
         source,
         toolContext: {
@@ -134,15 +137,23 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
             credits,
             budget: newsBudget,
             now,
-            onCredit: (amount) => options.metrics?.newsCredits.inc(amount),
+            onCredit: (amount: number) => options.metrics?.newsCredits.inc(amount),
             onCacheHit: () => options.metrics?.newsCacheHits.inc(),
           },
         },
-      });
+      };
+
+      const specialist = createAgentSpecialistRunner(agentOptions);
+      const supervisor = createAgentSupervisorRunner(agentOptions);
+      const riskAssessor = createAgentRiskAssessorRunner(agentOptions);
+      const reporter = createAgentReporterRunner(agentOptions);
 
       const graph = buildInvestigationGraph(
         {
           specialist,
+          supervisor,
+          riskAssessor,
+          reporter,
           plans: new PostgresPlanStore(options.db),
           traces: new PostgresTraceStore(options.db),
           handoffs: new PostgresHandoffStore(options.db),

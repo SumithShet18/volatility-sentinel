@@ -38,7 +38,7 @@ target; execution stays capped at depth 2.
 
 | Agent | Purpose | Tools |
 |---|---|---|
-| Supervisor | Route selection and one re-check | `get_alert_context`, `get_detector_snapshot`, `recall_past_investigations` |
+| Supervisor | Route selection and one re-check | `get_alert_context`, `get_detector_snapshot`, `get_threshold_config` |
 | Anomaly Investigator | Regime break or noise? | `get_vol_stats`, `get_baseline_distribution`, `get_recent_alerts` |
 | Market Analyst | Price, volume, cross-asset context | `get_returns_multi_horizon`, `get_volume_surge`, `get_cross_asset_correlation` |
 | Historical Analogue | Comparable past episodes | `find_similar_episodes`, `recall_past_investigations` |
@@ -66,8 +66,8 @@ node can degrade instead of discarding the investigation.
 | `get_returns_multi_horizon` | `symbol?`, `horizons?` | Price return over 5m/15m/1h/4h/24h from stored candles; a missing close stays `null` |
 | `get_volume_surge` | `symbol?`, `windowMinutes?` | Current quote volume, trailing mean, ratio and percentile |
 | `get_cross_asset_correlation` | `symbol?`, `windowMinutes?`, `bucketMinutes?` | Correlated peer returns and which peers are elevated |
-| `find_similar_episodes` | `symbol?`, `limit?` | Nearest closed episodes by z/vol/volume/peer state plus descriptive 1h/4h/24h forward returns |
-| `recall_past_investigations` | `symbol?`, `limit?` | Already-persisted investigations whose start **and** persist time precede the alert, with risk level, headline and executive summary |
+| `find_similar_episodes` | `symbol?`, `limit?` | Nearest closed episodes by z/vol/volume/systemic-peer state (the count of simultaneously elevated peers, assumption A28) plus descriptive 1h/4h/24h forward returns |
+| `recall_past_investigations` | `symbol?`, `regime?`, `windowHours?`, `limit?` | Already-persisted investigations whose start, persist time **and** episode close precede the alert, with risk level, headline, executive summary and the episode's later outcome (max tier, duration, escalated or subsided) |
 | `grounded_news_search` | `asset?`, `asOf?`, `windowHours?` | Dated results inside the window from the configured provider, each marked `untrusted`; `available: false` when no provider is configured |
 | `risk_score` | `z`, `volumeRatio`, `peerCount`, `analogueSeverity?` | Deterministic 0..100 score, band, components and weights |
 | `get_threshold_config` | `proposalLimit?` | Active detector config version and recent proposals |
@@ -139,9 +139,10 @@ reason when the provider returns nothing or no result passes the filters.
 
 Computed in code as a pure, testable policy, then persisted as the Supervisor's
 plan. The stored `Route` distinguishes `mandatory`, `selected` and
-`llmAdditions`; P3.4 leaves `llmAdditions` empty because the policy is the only
-route source. A later Supervisor model may add specialists, but it may never
-remove a mandatory one.
+`llmAdditions`. The policy route is the floor and is computed before the model
+runs; the Supervisor model may add a specialist (`llmAdditions`) but can never
+remove one. A failed Supervisor call records `supervisor_degraded` and keeps the
+policy route.
 
 - Always: Anomaly Investigator, Risk Assessor, Reporter.
 - Market Analyst: High tier, or Elevated with volume ratio above the configured threshold.
@@ -169,15 +170,22 @@ Agents may read each other's findings through shared typed state. Every node app
 ### 5.1 Plans, traces and checkpoints
 
 The Supervisor writes a zod-validated `AgentPlan` to `agent_plans` **before** the
-first specialist runs (revision 0, `selectedBy: 'policy'`). A short circuit writes
-the single permitted revision 1 (`selectedBy: 'revision'`).
+first specialist runs (revision 0, `selectedBy: 'policy'`). When the Supervisor
+model adds a specialist the same revision records `selectedBy: 'supervisor'` and
+the addition in `llmAdditions`. A short circuit writes the single permitted
+revision 1 (`selectedBy: 'revision'`). The Supervisor, Risk Assessor and Reporter
+are model-backed nodes with their own traces: the Supervisor can call
+`get_alert_context`, `get_detector_snapshot` and `get_threshold_config`, the Risk
+Assessor can call `risk_score` and `get_threshold_config`, and the Reporter has no
+tools.
 
 Each specialist node writes an `agent_traces` row built from the model's own
 `generateText` steps, not only from local executor logs. For every tool call the
 row stores the input, the frozen output, a stable `outputHash`, the measured
 latency when the executor recorded it, and the token usage of the step that
 selected the call. A provider-executed call that never reached the local executor
-is still recorded.
+is still recorded. The risk and reporter nodes do the same, and the deterministic
+`scoreRisk` remains the floor for a rejected model adjustment.
 
 Specialists are joined explicitly at `collect_findings` before `risk_assessor`;
 `joinedFindings` records how many findings the join saw. The graph is compiled
@@ -206,6 +214,12 @@ same `thread_id` after its last completed node instead of starting over.
   deterministic degraded finding with an explicit flag such as
   `ungrounded_numbers:anomaly_investigator`, `citation_rejected` or
   `risk_adjustment_rejected`.
+- The same file guards the model-backed Supervisor, Risk Assessor and Reporter:
+  a supervisor failure or a reporter failure degrades to the deterministic
+  route/draft (`supervisor_degraded`, `reporter_degraded`); reporter prose with
+  trading advice or an ungrounded number is replaced by the deterministic draft
+  and flagged (`reporter_trading_advice`, `reporter_ungrounded`); and a risk
+  adjustment outside the bound is refused (`risk_adjustment_rejected`).
 - `packages/agents-core/src/guardrails.ts` holds the pure checkers; they are
   unit-tested without a database or a model.
 - The report schema in `packages/schemas` re-applies the advice rule, so a

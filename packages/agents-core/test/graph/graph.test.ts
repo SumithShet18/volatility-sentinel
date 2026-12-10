@@ -509,6 +509,182 @@ describe('investigation graph', () => {
     expect(state.risk?.score).toBe(state.risk?.deterministic);
   });
 
+  it('lets the supervisor add specialists but never remove a policy one', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    h.deps.supervisor = async () => ({
+      additions: ['market_analyst', 'news_intelligence'],
+      rationale: 'the evidence needs price and news context',
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      {
+        alert: alert({ tier: 'Elevated' }),
+        signals: signals({ volumeRatio: 1, elevatedPeers: 1 }),
+        trigger: 'alert',
+      },
+      'thread-supervisor-additions',
+    );
+
+    expect(state.route?.selected).toEqual([
+      'anomaly_investigator',
+      'market_analyst',
+      'historical_analogue',
+      'news_intelligence',
+      'risk_assessor',
+      'reporter',
+    ]);
+    expect(state.route?.llmAdditions).toEqual(['market_analyst', 'news_intelligence']);
+    expect(state.route?.selected).toContain('historical_analogue');
+    expect(h.plans.plans[0]?.selectedBy).toBe('supervisor');
+    expect(h.traces.traces.some((trace) => trace.agent === 'supervisor')).toBe(true);
+  });
+
+  it('falls back to the policy route when the supervisor fails', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      historical_analogue: neutral('historical_analogue'),
+    });
+    h.deps.supervisor = async () => {
+      throw new Error('provider down');
+    };
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      {
+        alert: alert({ tier: 'Elevated' }),
+        signals: signals({ volumeRatio: 1, elevatedPeers: 1 }),
+        trigger: 'alert',
+      },
+      'thread-supervisor-degraded',
+    );
+
+    expect(state.degradedFlags).toContain('supervisor_degraded');
+    expect(h.plans.plans[0]?.selectedBy).toBe('policy');
+    expect(state.route?.selected).toEqual([
+      'anomaly_investigator',
+      'historical_analogue',
+      'risk_assessor',
+      'reporter',
+    ]);
+  });
+
+  it('applies a model risk assessor adjustment and records its trace', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    const baseline = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-assessor-base',
+    );
+    const deterministic = baseline.risk?.deterministic ?? 0;
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => ({
+          adjustment: 5,
+          justification: 'Market and news findings agree on elevated severity.',
+          usage: { inputTokens: 30, outputTokens: 12, costUsd: 0.0003 },
+          provider: 'gemini',
+          model: 'test-model',
+        }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-assessor-model',
+    );
+
+    expect(state.risk?.adjustment).toBe(5);
+    expect(state.risk?.score).toBe(Math.min(100, deterministic + 5));
+    const trace = h.traces.traces.find((entry) => entry.agent === 'risk_assessor');
+    expect(trace?.inputTokens).toBe(30);
+    expect(trace?.outputTokens).toBe(12);
+  });
+
+  it('rejects a model risk assessor that exceeds the bound', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => ({
+          adjustment: 40,
+          justification: 'Way beyond the bound',
+        }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-assessor-rejected',
+    );
+
+    expect(state.degradedFlags).toContain('risk_adjustment_rejected');
+    expect(state.risk?.adjustment).toBe(0);
+  });
+
+  it('uses a grounded model reporter and falls back on trading advice', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    h.deps.reporter = async (request) => ({
+      headline: `${request.alert.symbol} volatility review`,
+      executiveSummary: 'Four specialists reviewed the move with one risk assessment.',
+      usage: { inputTokens: 15, outputTokens: 6, costUsd: 0.0001 },
+      provider: 'gemini',
+      model: 'test-model',
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-reporter-model',
+    );
+
+    expect(state.draft?.headline).toBe('BTCUSDT volatility review');
+    expect(state.draft?.executiveSummary).toBe(
+      'Four specialists reviewed the move with one risk assessment.',
+    );
+    expect(h.traces.traces.some((trace) => trace.agent === 'reporter')).toBe(true);
+  });
+
+  it('discards model report prose that gives trading advice', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    h.deps.reporter = async () => ({
+      headline: 'Buy BTCUSDT now',
+      executiveSummary: 'Go long before the breakout continues.',
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-reporter-advice',
+    );
+
+    expect(state.degradedFlags).toContain('reporter_trading_advice');
+    expect(state.draft?.headline).not.toMatch(/\bbuy\b/i);
+    expect(state.draft?.executiveSummary).not.toMatch(/\blong\b/i);
+  });
+
   it('resumes from a checkpoint after a simulated crash mid-run', async () => {
     const saver = new MemorySaver();
     const calls: AgentId[] = [];

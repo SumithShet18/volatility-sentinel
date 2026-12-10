@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   InMemoryNewsCache,
+  type InvokeFn,
   type NewsCreditLedger,
   type NewsProvider,
   type Queryable,
@@ -72,20 +73,39 @@ function providers() {
   return { gemini: adapter, openrouter: { ...adapter, name: 'openrouter' as const } };
 }
 
-function invoke() {
-  return vi.fn(async () => ({
-    text: 'summary',
-    output: {
-      summary: 'The move is consistent with the detector evidence.',
-      confidence: 0.7,
-      signal: 'neutral',
-      evidence: [],
-    },
-    usage: { inputTokens: 10, outputTokens: 5 },
-    toolCalls: [],
-    toolResults: [],
-    steps: [],
-  }));
+function invoke(): InvokeFn {
+  return vi.fn(async ({ request }) => {
+    const output =
+      request.node === 'supervisor'
+        ? { rationale: 'The policy route already covers the evidence.', addSpecialists: [] }
+        : request.node === 'risk_assessor'
+          ? {
+              summary: 'The deterministic score is consistent with the findings.',
+              confidence: 0.7,
+              adjustment: 0,
+              justification: 'The deterministic score already reflects z, volume and peers.',
+              evidence: [],
+            }
+          : request.node === 'reporter'
+            ? {
+                headline: 'BTCUSDT volatility review',
+                executiveSummary: 'The evidence is consistent with the deterministic assessment.',
+              }
+            : {
+                summary: 'The move is consistent with the detector evidence.',
+                confidence: 0.7,
+                signal: 'neutral',
+                evidence: [],
+              };
+    return {
+      text: JSON.stringify(output),
+      output,
+      usage: { inputTokens: 10, outputTokens: 5 },
+      toolCalls: [],
+      toolResults: [],
+      steps: [],
+    };
+  });
 }
 
 describe('investigation runner', () => {

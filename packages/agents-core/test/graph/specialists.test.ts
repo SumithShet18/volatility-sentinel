@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import type { AgentCompletion, AgentRequest } from '../../src/provider.js';
 import {
+  createAgentReporterRunner,
+  createAgentRiskAssessorRunner,
   createAgentSpecialistRunner,
+  createAgentSupervisorRunner,
   type SpecialistModelRunner,
 } from '../../src/graph/specialists.js';
-import type { AlertSignal } from '../../src/graph/types.js';
+import type { AlertSignal, RouteDecision } from '../../src/graph/types.js';
 import { scriptedDb, toolContext } from '../helpers/tool-context.js';
 
 const alert: AlertSignal = {
@@ -25,9 +28,13 @@ const toolContextWithoutAlert = {
   ...(context.fetch === undefined ? {} : { fetch: context.fetch }),
 };
 
-function fakeRunner(answer: unknown): SpecialistModelRunner {
+function fakeRunner(
+  answer: unknown,
+  capture?: (flags: { hasTools: boolean }) => void,
+): SpecialistModelRunner {
   return {
     async run<T>(_request: AgentRequest<T> & { schema: ZodType<T> }) {
+      capture?.({ hasTools: _request.tools !== undefined });
       return {
         output: answer as T,
         text: JSON.stringify(answer),
@@ -114,5 +121,108 @@ describe('model-backed specialist', () => {
     expect(outcome.handoffs).toEqual([
       { toAgent: 'market_analyst', reason: 'check volume', depth: 1 },
     ]);
+  });
+});
+
+describe('model-backed supervisor, risk assessor and reporter', () => {
+  const signals = { volumeRatio: 1, elevatedPeers: 0, newsConfigured: true };
+  const policyRoute: RouteDecision = {
+    route: {
+      mandatory: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+      selected: ['anomaly_investigator', 'historical_analogue', 'risk_assessor', 'reporter'],
+      llmAdditions: [],
+      shortCircuited: false,
+      rechecks: 0,
+    },
+    specialists: ['anomaly_investigator', 'historical_analogue', 'risk_assessor', 'reporter'],
+    rationale: 'alert tier Elevated; historical analogues are always available',
+  };
+
+  it('supervisor returns only addable specialists and keeps its steps', async () => {
+    const supervisor = createAgentSupervisorRunner({
+      runner: fakeRunner({
+        rationale: 'The market view is missing.',
+        addSpecialists: ['market_analyst', 'risk_assessor'],
+      }),
+      toolContext: toolContextWithoutAlert,
+      source: 'replay',
+    });
+
+    const outcome = await supervisor({
+      alert,
+      signals,
+      policyRoute: { ...policyRoute, route: { ...policyRoute.route } },
+    });
+
+    expect(outcome.additions).toEqual(['market_analyst']);
+    expect(outcome.rationale).toBe('The market view is missing.');
+    expect(outcome.steps?.[0]?.toolCalls[0]?.toolName).toBe('get_vol_stats');
+    expect(outcome.usage).toEqual({ inputTokens: 20, outputTokens: 8, costUsd: 0.0002 });
+  });
+
+  it('risk assessor returns a bounded adjustment with justification', async () => {
+    const assessor = createAgentRiskAssessorRunner({
+      runner: fakeRunner({
+        summary: 'Severity is slightly above the deterministic floor.',
+        confidence: 0.7,
+        adjustment: 6,
+        justification: 'Peer correlation raises the systemic component.',
+        evidence: [{ tool: 'get_threshold_config', claim: 'active config' }],
+      }),
+      toolContext: toolContextWithoutAlert,
+      source: 'replay',
+    });
+
+    const outcome = await assessor({
+      alert,
+      signals,
+      findings: [],
+      deterministic: {
+        score: 60,
+        level: 'Medium',
+        components: { z: 30, volume: 10, peers: 10, analogue: 10 },
+        contributions: { z: 27, volume: 5, peers: 2, analogue: 1 },
+        weights: { z: 0.45, volume: 0.25, peers: 0.2, analogue: 0.1 },
+        bands: { medium: 40, high: 65, critical: 85 },
+      },
+    });
+
+    expect(outcome.adjustment).toBe(6);
+    expect(outcome.justification).toBe('Peer correlation raises the systemic component.');
+    expect(outcome.provider).toBe('gemini');
+  });
+
+  it('reporter runs with no tools bound', async () => {
+    let hasTools = true;
+    const reporter = createAgentReporterRunner({
+      runner: fakeRunner(
+        { headline: 'BTCUSDT volatility review', executiveSummary: 'Risk is Medium.' },
+        (flags) => {
+          hasTools = flags.hasTools;
+        },
+      ),
+      toolContext: toolContextWithoutAlert,
+      source: 'replay',
+    });
+
+    const outcome = await reporter({
+      alert,
+      signals,
+      findings: [],
+      risk: {
+        level: 'Medium',
+        score: 55,
+        deterministic: 55,
+        adjustment: 0,
+        justification: 'Deterministic score.',
+      },
+      analogues: [],
+      sources: [],
+      deterministic: { headline: 'draft', executiveSummary: 'draft' },
+    });
+
+    expect(hasTools).toBe(false);
+    expect(outcome.headline).toBe('BTCUSDT volatility review');
+    expect(outcome.executions).toEqual([]);
   });
 });

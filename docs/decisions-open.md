@@ -121,8 +121,8 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Date:** 2026-12-07
 - **Status:** Locked for P3
 - **Question:** Section 7.2 lists eleven deterministic tools, but a threshold proposal must name the active detector configuration version it would replace, and none of the listed tools exposes that version.
-- **Assumption:** `get_threshold_config` is added as the twelfth read-only tool. It returns the active `detector_configs` row and the most recent `threshold_proposals` rows. It is bound only to the Risk Assessor.
-- **Rationale:** Without the active version the proposal cannot be applied safely, and reading it from a specialist tool keeps the LLM from inventing a version string.
+- **Assumption:** `get_threshold_config` is added as the twelfth read-only tool. It returns the active `detector_configs` row and the most recent `threshold_proposals` rows. It is bound to the Risk Assessor and the Supervisor.
+- **Rationale:** Without the active version the proposal cannot be applied safely, and reading it from a specialist tool keeps the LLM from inventing a version string. Section 7.2 binds it to the Supervisor as well, so the route decision can consider the live thresholds.
 - **Impact:** `packages/agents-core/src/tools/thresholds.ts`; `docs/agents.md`; P3.6 threshold approval API.
 
 ### A15 - Tools are anchored to the alert timestamp
@@ -139,9 +139,9 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Date:** 2026-12-08
 - **Status:** Locked for P3
 - **Question:** Section 7 asks agents to recall past investigations, but the original tool list only offered prior price episodes.
-- **Assumption:** `recall_past_investigations` is added as the thirteenth read-only tool. It returns investigations for the same symbol whose `created_at` and `inserted_at` are both strictly before `alert.ts`, with risk level, headline and the stored executive summary. An investigation that started or was persisted after the alert is never visible, so a replay cannot read its own future.
-- **Rationale:** Prior reports are higher-level evidence than raw episodes, and keeping the filter in the tool protects the lookahead guarantee.
-- **Impact:** `packages/agents-core/src/tools/recall.ts`; `docs/agents.md`.
+- **Assumption:** `recall_past_investigations` is added as the thirteenth read-only tool. It takes `symbol`, an optional `regime` (the trigger tier) and an optional `windowHours`, and returns prior investigations whose `created_at` and `inserted_at` are both strictly before `alert.ts` **and** whose episode closed before `alert.ts`, with risk level, headline, stored executive summary and the episode's later outcome (`maxTier`, `durationMinutes`, `escalated`, `subsided`). An investigation that started, was persisted or closed after the alert is never visible, so a replay cannot read its own future.
+- **Rationale:** Prior reports are higher-level evidence than raw episodes, and returning the outcome lets the Historical Analogue say what actually happened after the prior investigation, not only what was written at the time. Keeping the filter in the tool protects the lookahead guarantee.
+- **Impact:** `packages/agents-core/src/tools/recall.ts`; `docs/agents.md`; `packages/config` (`agents.tools.defaults.recallWindowHours`).
 
 ### A17 - Tool database connections are SELECT-only and bounded
 
@@ -241,6 +241,15 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Assumption:** `npm run archive:index` is the only writer of `source='archive'` volatility, episodes and alerts. It streams `source='archive'` candles from Postgres in keyset batches, runs the same `DetectorEngine` and `config.detector` the live processor uses, and upserts in batches. It is idempotent for a fixed range and config version, so a rerun repairs a partial build rather than duplicating it.
 - **Rationale:** A batch command keeps the live processor untouched, makes a rebuild reproducible from the pinned candles, and avoids a second long-running consumer that could drift from the detector.
 - **Impact:** `apps/sink/src/build-analogue-index.ts`; `package.json` (`archive:index`); `infra/db/migrations/0010_archive_source.sql`.
+
+### A28 - The analogue "correlation state" is the count of simultaneously elevated peers
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** Section 7.2 says `find_similar_episodes` matches on "correlation state", but a full pairwise return correlation for every historical episode would require a second heavy time-series query per candidate.
+- **Assumption:** The correlation state is the number of peers whose volatility tier is not `Normal` in the same minute as the candidate episode start (and as the anchor). It is the same "elevated peers" measure `get_cross_asset_correlation` exposes, so the analogue distance and the market analyst's cross-asset finding agree. The distance weights z, volatility level, volume ratio and this count equally in the way described in the tool.
+- **Rationale:** The count is already indexed by `(symbol, ts)`, is deterministic at the alert timestamp, and captures whether the episode was systemic rather than idiosyncratic, which is the property the analogue comparison needs. It is labelled "peer state" in the tool output to avoid claiming a Pearson correlation that was not computed.
+- **Impact:** `packages/agents-core/src/tools/analogues.ts`; `docs/agents.md`; P5 backlog if a true pairwise correlation is wanted.
 
 ## Open questions
 

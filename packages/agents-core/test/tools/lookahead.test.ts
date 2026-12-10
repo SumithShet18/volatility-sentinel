@@ -243,7 +243,8 @@ describe('lookahead guard', () => {
 
     const result = await recallPastInvestigationsTool.run({}, toolContext(db));
     expect(result.matches.map((match) => match.investigationId)).toEqual(['past']);
-    expect(db.calls[0]?.values).toEqual(['BTCUSDT', defaultAlert.ts, 5]);
+    const windowStart = new Date(alertMs - 720 * 3_600_000).toISOString();
+    expect(db.calls[0]?.values).toEqual(['BTCUSDT', defaultAlert.ts, windowStart, null, 5]);
   });
 
   it('get_threshold_config ignores configs and proposals created after the alert', async () => {
@@ -398,5 +399,10 @@ function recallRow(investigationId: string, insertedAt: Date) {
     risk_score: 80,
     headline: `${investigationId} headline`,
     report: {},
+    regime: 'High' as const,
+    episode_tier: 'Elevated' as const,
+    episode_max_tier: 'High' as const,
+    episode_started_at: new Date(insertedAt.getTime() - 10 * 60_000),
+    episode_closed_at: new Date(insertedAt.getTime() - 5 * 60_000),
   };
 }

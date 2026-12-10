@@ -119,9 +119,21 @@ close it. Nothing here is claimed as implemented anywhere else in the docs.
 ## 10. Release packaging and presentation deliverables
 
 - **Missing:** README screenshots, the 2-minute replay demo recording, the deck
-  and the final tag. `p3` is tagged but `p3.1` (the archive-index and news fixes)
-  is not.
+  and the final tag. `p3` and `p3.1` are tagged.
 - **Why deferred:** P4/P5 deliverables, and the tag decision is the owner's.
 - **Acceptance:** `npm run eval` regenerates the committed tables, the README
   quickstart runs from a clean clone, the deck links only to measured output, and
   the release is tagged `v1.0.0`.
+
+## 11. Pairwise correlation in `find_similar_episodes`
+
+- **Missing:** the analogue tool's "correlation state" is the count of peers with
+  a non-`Normal` tier in the same minute (assumption A28), not a Pearson
+  correlation of peer returns at each candidate episode.
+- **Why deferred:** a true pairwise correlation per candidate needs a second
+  time-series scan per episode; the elevated-peer count is indexed and already
+  matches the market analyst's cross-asset measure.
+- **Acceptance:** the tool computes a windowed mean pairwise correlation at the
+  anchor and at each candidate start, includes it in the distance with a
+  documented weight, and a test shows two episodes with equal z/vol/volume but
+  different co-movement rank differently.

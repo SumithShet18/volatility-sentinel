@@ -11,6 +11,7 @@ import {
   getVolStatsTool,
   getVolumeSurgeTool,
   executeTool,
+  recallPastInvestigationsTool,
   riskScoreTool,
 } from '../../src/tools/index.js';
 import { defaultAlert, scriptedDb, toolContext } from '../helpers/tool-context.js';
@@ -588,6 +589,130 @@ describe('risk_score', () => {
     );
     expect(result.score).toBe(0);
     expect(result.level).toBe('Low');
+  });
+});
+
+describe('recall_past_investigations', () => {
+  function recallRow(overrides: Record<string, unknown> = {}) {
+    return {
+      investigation_id: 'inv-1',
+      alert_id: 'BTCUSDT-1600000000000',
+      symbol: 'BTCUSDT',
+      created_at: new Date('2022-11-08T00:00:00.000Z'),
+      inserted_at: new Date('2022-11-08T00:10:00.000Z'),
+      risk_level: 'High',
+      risk_score: 82,
+      headline: 'Elevated volatility resolved',
+      report: {
+        schemaVersion: '1.0',
+        investigationId: 'inv-1',
+        alertId: 'BTCUSDT-1600000000000',
+        symbol: 'BTCUSDT',
+        trigger: 'alert',
+        createdAt: '2022-11-08T00:00:00.000Z',
+        headline: 'Elevated volatility resolved',
+        risk: {
+          level: 'High',
+          score: 82,
+          deterministic: 82,
+          adjustment: 0,
+          justification: 'Deterministic score.',
+        },
+        executiveSummary: 'The episode closed after thirty minutes.',
+        findings: [],
+        analogues: [],
+        sources: [],
+        recommendedActions: ['Continue monitoring BTCUSDT volatility.'],
+        thresholdProposal: null,
+        route: {
+          mandatory: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+          selected: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+          llmAdditions: [],
+          shortCircuited: false,
+          rechecks: 0,
+        },
+        trace: [],
+        groundedness: { score: 1, checkedNumbers: 0, ungroundedNumbers: [] },
+        degradedFlags: [],
+        usage: { tokens: 0, costUsd: 0 },
+        durationMs: 1,
+      },
+      regime: 'High',
+      episode_tier: 'Elevated',
+      episode_max_tier: 'High',
+      episode_started_at: new Date('2022-11-08T00:00:00.000Z'),
+      episode_closed_at: new Date('2022-11-08T00:30:00.000Z'),
+      ...overrides,
+    };
+  }
+
+  it('returns regime, executive summary and the later episode outcome', async () => {
+    const db = scriptedDb([
+      {
+        rows: [
+          recallRow({
+            regime: 'Elevated',
+            episode_tier: 'Elevated',
+            episode_max_tier: 'High',
+          }),
+        ],
+      },
+    ]);
+
+    const result = await recallPastInvestigationsTool.run(
+      { regime: 'Elevated', windowHours: 48 },
+      toolContext(db),
+    );
+
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0]).toMatchObject({
+      investigationId: 'inv-1',
+      regime: 'Elevated',
+      executiveSummary: 'The episode closed after thirty minutes.',
+      outcome: {
+        maxTier: 'High',
+        durationMinutes: 30,
+        escalated: true,
+        subsided: false,
+      },
+    });
+    expect(db.calls[0]?.values).toEqual([
+      'BTCUSDT',
+      defaultAlert.ts,
+      '2022-11-07T12:00:00.000Z',
+      'Elevated',
+      5,
+    ]);
+  });
+
+  it('drops rows outside the window, a mismatched regime, or still open at the alert', async () => {
+    const db = scriptedDb([
+      {
+        rows: [
+          recallRow({ investigation_id: 'keep' }),
+          recallRow({
+            investigation_id: 'wrong-regime',
+            regime: 'Elevated',
+            episode_tier: 'Elevated',
+            episode_max_tier: 'Elevated',
+          }),
+          recallRow({
+            investigation_id: 'too-old',
+            created_at: new Date('2022-01-01T00:00:00.000Z'),
+          }),
+          recallRow({
+            investigation_id: 'closed-after-alert',
+            episode_closed_at: new Date('2022-11-09T13:00:00.000Z'),
+          }),
+        ],
+      },
+    ]);
+
+    const result = await recallPastInvestigationsTool.run(
+      { regime: 'High', windowHours: 48 },
+      toolContext(db),
+    );
+    expect(result.matches.map((match) => match.investigationId)).toEqual(['keep']);
   });
 });
 

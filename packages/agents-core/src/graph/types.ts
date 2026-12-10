@@ -3,9 +3,11 @@ import type {
   AgentPlan,
   AgentTrace,
   AgentTraceStatus,
+  Analogue,
   Finding,
   Handoff,
   NewsSource,
+  RiskAssessment,
   Route,
   Tier,
 } from '@volsentry/schemas';
@@ -114,6 +116,78 @@ export interface HandoffStore {
   save(handoff: Handoff): Promise<void>;
 }
 
+export interface SupervisorRequest {
+  alert: AlertSignal;
+  signals: RoutingSignals;
+  /** Deterministic policy route; the supervisor may add, never remove. */
+  policyRoute: RouteDecision;
+}
+
+export interface SupervisorOutcome {
+  /** Specialists the model adds on top of the policy route. */
+  additions: AgentId[];
+  rationale: string;
+  status?: AgentTraceStatus;
+  steps?: readonly InvocationStep[];
+  executions?: readonly ToolExecution[];
+  usage?: TokenTotals;
+  provider?: string;
+  model?: string;
+  degraded?: boolean;
+  error?: string;
+}
+
+export type SupervisorRunner = (request: SupervisorRequest) => Promise<SupervisorOutcome>;
+
+export interface RiskAssessorRequest {
+  alert: AlertSignal;
+  signals: RoutingSignals;
+  findings: Finding[];
+  deterministic: RiskScoringResult;
+}
+
+export interface RiskAssessorOutcome {
+  adjustment: number;
+  justification: string;
+  summary?: string;
+  confidence?: number;
+  status?: AgentTraceStatus;
+  steps?: readonly InvocationStep[];
+  executions?: readonly ToolExecution[];
+  usage?: TokenTotals;
+  provider?: string;
+  model?: string;
+  degraded?: boolean;
+  error?: string;
+}
+
+export type RiskAssessorRunner = (request: RiskAssessorRequest) => Promise<RiskAssessorOutcome>;
+
+export interface ReporterRequest {
+  alert: AlertSignal;
+  signals: RoutingSignals;
+  findings: Finding[];
+  risk: RiskAssessment;
+  analogues: Analogue[];
+  sources: NewsSource[];
+  deterministic: { headline: string; executiveSummary: string };
+}
+
+export interface ReporterOutcome {
+  headline: string;
+  executiveSummary: string;
+  status?: AgentTraceStatus;
+  steps?: readonly InvocationStep[];
+  executions?: readonly ToolExecution[];
+  usage?: TokenTotals;
+  provider?: string;
+  model?: string;
+  degraded?: boolean;
+  error?: string;
+}
+
+export type ReporterRunner = (request: ReporterRequest) => Promise<ReporterOutcome>;
+
 export interface InvestigationGraphDeps {
   specialist: SpecialistRunner;
   plans: PlanStore;
@@ -122,6 +196,12 @@ export interface InvestigationGraphDeps {
   routing: RoutingConfig;
   risk: RiskScoringContext;
   guardrails: GuardrailConfig;
+  /** Model-backed Supervisor with `get_alert_context`, `get_detector_snapshot` and `get_threshold_config`. */
+  supervisor?: SupervisorRunner;
+  /** Model-backed Risk Assessor with `risk_score` and `get_threshold_config`. */
+  riskAssessor?: RiskAssessorRunner;
+  /** Model-backed Reporter; it has no tools. */
+  reporter?: ReporterRunner;
   /** Optional model risk adjustment; deterministic 0 is used when absent. */
   riskAdjuster?: RiskAdjuster;
   /** Stamped on every plan so a policy change is visible in stored evidence. */

@@ -769,3 +769,56 @@ Test Files  1 passed (1)
 ```
 
 P3 is tagged `p3` only after these commands pass on the committed tree.
+
+## P3.9 - Section 7.2 agents and tools completed
+
+### What changed
+
+- The Supervisor allow-list is exactly `get_alert_context`, `get_detector_snapshot`
+  and `get_threshold_config`; the Supervisor is now a model-backed node that may
+  add `market_analyst`, `historical_analogue` or `news_intelligence` on top of the
+  deterministic policy route. It can never remove a policy specialist. Its plan
+  records `selectedBy: 'supervisor'` and the additions in `llmAdditions`; a
+  provider failure records `supervisor_degraded` and keeps the policy route.
+- The Risk Assessor is model-backed with `risk_score` and `get_threshold_config`.
+  The deterministic `scoreRisk` result is still computed first and is the floor;
+  the model adjustment is clamped by `agents.guardrails.maxRiskAdjustment`, needs
+  a written justification, and is rejected with `risk_adjustment_rejected`.
+- The Reporter is model-backed with no tools. Its headline and executive summary
+  are checked for trading advice and groundedness against the numbers in the
+  terminal state; a rejection falls back to the deterministic draft and records
+  `reporter_trading_advice` or `reporter_ungrounded`.
+- `recall_past_investigations` now takes `symbol`, `regime` (trigger tier) and
+  `windowHours` (default `agents.tools.defaults.recallWindowHours`). It joins the
+  investigation to its episode and only returns rows whose investigation,
+  persist time **and** episode close all precede `alert.ts`. Each row carries the
+  later outcome (`maxTier`, `durationMinutes`, `escalated`, `subsided`).
+- `find_similar_episodes` keeps its indexed elevated-peer count as the
+  "correlation state"; the approximation and its rationale are recorded as
+  assumption A28 and as P5 backlog item 11.
+
+### Verification
+
+```
+npx vitest run packages/agents-core/test/graph/specialists.test.ts \
+  packages/agents-core/test/graph/graph.test.ts \
+  packages/agents-core/test/tools/db-tools.test.ts \
+  packages/agents-core/test/tools/lookahead.test.ts
+Test Files  4 passed (4)
+     Tests  67 passed (67)
+
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npm run test:coverage
+Test Files  42 passed (42)
+     Tests  393 passed (393)
+Statements 92.39% (1762/1907), Branches 82.02% (1063/1296),
+Functions 90.02% (370/411), Lines 93.70% (1623/1732)
+npm run infra:config   # docker compose config: pass
+```
+
+**NOT RUN:** a live end-to-end investigation against Gemini/OpenRouter, Tavily and
+Telegram. All model output in this section is exercised with injected invokers
+and the tests prove the schema, guardrail, trace and report paths, not a live
+provider call. P5 backlog item 1 keeps that run open.

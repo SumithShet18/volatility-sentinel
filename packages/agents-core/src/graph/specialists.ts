@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NoObjectGeneratedError } from 'ai';
+import { NoObjectGeneratedError, type ToolSet } from 'ai';
 import {
   agentIdSchema,
   containsTradingAdvice,
@@ -14,7 +14,20 @@ import { newsSourcesFromInvocations, quoteUntrusted } from '../guardrails.js';
 import type { AgentCompletion, AgentRequest, AgentRunner, InvocationStep } from '../provider.js';
 import { createAiTools, toolsForAgent } from '../tools/index.js';
 import type { ToolContext, ToolExecution } from '../tools/types.js';
-import type { SpecialistOutcome, SpecialistRequest, SpecialistRunner } from './types.js';
+import type {
+  ReporterOutcome,
+  ReporterRequest,
+  ReporterRunner,
+  RiskAssessorOutcome,
+  RiskAssessorRequest,
+  RiskAssessorRunner,
+  SpecialistOutcome,
+  SpecialistRequest,
+  SpecialistRunner,
+  SupervisorOutcome,
+  SupervisorRequest,
+  SupervisorRunner,
+} from './types.js';
 
 /** One shared stance vocabulary keeps the re-check rule deterministic. */
 export const stanceSchema = z.enum(['significant', 'not_significant', 'neutral']);
@@ -56,6 +69,12 @@ const DEFAULT_INSTRUCTIONS: Record<string, string> = {
     'You compare the episode with closed historical episodes and prior investigations. Describe what happened next without claiming a forecast.',
   news_intelligence:
     'You look only for dated catalysts published before the alert. If no provider or no result is available, say so and use signal "neutral".',
+  supervisor:
+    'You are the supervisor. The deterministic policy route is the floor. Use the tools to inspect the alert, the detector state and the active threshold config, then decide whether any additional specialist should run. You may add a specialist but you may never remove one the policy selected.',
+  risk_assessor:
+    'You are the risk assessor. Recompute the deterministic score with risk_score, inspect the active threshold config, and adjust the score only when the evidence justifies it. The adjustment must stay within the configured bound and carry a written justification.',
+  reporter:
+    'You are the reporter. Write a short headline and executive summary that use only the supplied findings, analogues and sources. Do not add a number that is not in the supplied data and do not give trading advice.',
 };
 
 function buildPrompt(request: SpecialistRequest): string {
@@ -220,6 +239,210 @@ export function createAgentSpecialistRunner(options: AgentSpecialistOptions): Sp
         outputTokens: completion.usage.outputTokens,
         costUsd: completion.usage.costUsd,
       },
+      provider: completion.provider,
+      model: completion.model,
+    };
+  };
+}
+
+const supervisorAnswerSchema = z
+  .object({
+    rationale: z.string().min(1),
+    /** Specialists to add on top of the policy route. */
+    addSpecialists: z.array(agentIdSchema).max(3).default([]),
+  })
+  .strict();
+
+const riskAssessorAnswerSchema = z
+  .object({
+    summary: z.string().min(1),
+    confidence: z.number().min(0).max(1),
+    adjustment: z.number().int().min(-15).max(15),
+    justification: z.string().min(1),
+    evidence: z.array(evidenceSchema).default([]),
+  })
+  .strict();
+
+const reporterAnswerSchema = z
+  .object({
+    headline: z.string().min(1).max(200),
+    executiveSummary: z.string().min(1).max(2000),
+  })
+  .strict();
+
+/** Additions the Supervisor may make without breaking the graph's fan-out. */
+const ADDABLE_SPECIALISTS: AgentId[] = [
+  'market_analyst',
+  'historical_analogue',
+  'news_intelligence',
+];
+
+interface StructuredCall<T> {
+  node: string;
+  instructions: string;
+  prompt: string;
+  schema: z.ZodType<T>;
+  tools?: ToolSet;
+  maxSteps?: number;
+}
+
+/** One schema retry, shared by the Supervisor, Risk Assessor and Reporter. */
+async function runStructured<T>(
+  runner: AgentRunner | SpecialistModelRunner,
+  request: StructuredCall<T>,
+): Promise<AgentCompletion<T>> {
+  let lastFailure = 'structured output did not match the required schema';
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const prompt =
+      attempt === 0
+        ? request.prompt
+        : `${request.prompt}\n\nYour previous answer failed validation: ${lastFailure}. Return only a valid JSON object matching the requested schema.`;
+    try {
+      const candidate = await runner.run({ ...request, prompt });
+      const parsed = request.schema.safeParse(candidate.output);
+      if (parsed.success) return { ...candidate, output: parsed.data };
+      lastFailure = validationIssues(parsed.error);
+    } catch (error) {
+      if (!isValidationFailure(error)) throw error;
+      lastFailure = validationText(error);
+    }
+  }
+  throw new StructuredOutputError(request.node, 2, lastFailure);
+}
+
+function toolContextFor(
+  options: AgentSpecialistOptions,
+  alert: SpecialistRequest['alert'],
+): ToolContext {
+  return { ...options.toolContext, alert: { ...alert, source: options.source } };
+}
+
+function usageOf(completion: AgentCompletion<unknown>) {
+  return {
+    inputTokens: completion.usage.inputTokens,
+    outputTokens: completion.usage.outputTokens,
+    costUsd: completion.usage.costUsd,
+  };
+}
+
+/**
+ * Model-backed Supervisor. The policy route is still computed in code and is
+ * the floor; the model inspects the alert with its own tools and may add a
+ * specialist, never remove one.
+ */
+export function createAgentSupervisorRunner(options: AgentSpecialistOptions): SupervisorRunner {
+  return async (request: SupervisorRequest): Promise<SupervisorOutcome> => {
+    const executions: ToolExecution[] = [];
+    const tools = createAiTools(
+      toolsForAgent('supervisor'),
+      toolContextFor(options, request.alert),
+      {
+        onExecution: (execution) => executions.push(execution),
+      },
+    );
+    const completion = await runStructured(options.runner, {
+      node: 'supervisor',
+      instructions: DEFAULT_INSTRUCTIONS.supervisor ?? 'Route the investigation.',
+      prompt: [
+        `Alert: ${JSON.stringify(request.alert)}`,
+        `Signals: ${JSON.stringify(request.signals)}`,
+        `Policy route: ${JSON.stringify(request.policyRoute.route)}`,
+        `Policy rationale: ${request.policyRoute.rationale}`,
+        'Use the tools to check the alert, the detector snapshot and the active threshold config.',
+        'Add a specialist only when the policy route is missing evidence you need. You may never remove a policy specialist.',
+      ].join('\n'),
+      schema: supervisorAnswerSchema,
+      tools,
+      maxSteps: 3,
+    });
+    return {
+      additions: completion.output.addSpecialists.filter((agent) =>
+        ADDABLE_SPECIALISTS.includes(agent),
+      ),
+      rationale: completion.output.rationale,
+      status: 'completed',
+      steps: completion.steps,
+      executions,
+      usage: usageOf(completion),
+      provider: completion.provider,
+      model: completion.model,
+    };
+  };
+}
+
+/**
+ * Model-backed Risk Assessor. The deterministic score is computed in code; the
+ * model can move it only by the configured bound and must justify the move.
+ */
+export function createAgentRiskAssessorRunner(options: AgentSpecialistOptions): RiskAssessorRunner {
+  return async (request: RiskAssessorRequest): Promise<RiskAssessorOutcome> => {
+    const executions: ToolExecution[] = [];
+    const tools = createAiTools(
+      toolsForAgent('risk_assessor'),
+      toolContextFor(options, request.alert),
+      {
+        onExecution: (execution) => executions.push(execution),
+      },
+    );
+    const findings = request.findings.map((finding) => ({
+      agent: finding.agent,
+      summary: finding.summary,
+      confidence: finding.confidence,
+    }));
+    const completion = await runStructured(options.runner, {
+      node: 'risk_assessor',
+      instructions: DEFAULT_INSTRUCTIONS.risk_assessor ?? 'Score the severity.',
+      prompt: [
+        `Alert: ${JSON.stringify(request.alert)}`,
+        `Signals: ${JSON.stringify(request.signals)}`,
+        `Findings so far: ${quoteUntrusted(JSON.stringify(findings))}`,
+        `Deterministic score: ${JSON.stringify(request.deterministic)}`,
+        'Re-run risk_score if you need to verify the components. Return an integer adjustment and a written justification.',
+      ].join('\n'),
+      schema: riskAssessorAnswerSchema,
+      tools,
+      maxSteps: 3,
+    });
+    return {
+      adjustment: completion.output.adjustment,
+      justification: completion.output.justification,
+      summary: completion.output.summary,
+      confidence: completion.output.confidence,
+      status: 'completed',
+      steps: completion.steps,
+      executions,
+      usage: usageOf(completion),
+      provider: completion.provider,
+      model: completion.model,
+    };
+  };
+}
+
+/** Model-backed Reporter. It has no tools, so it can only restate supplied data. */
+export function createAgentReporterRunner(options: AgentSpecialistOptions): ReporterRunner {
+  return async (request: ReporterRequest): Promise<ReporterOutcome> => {
+    const completion = await runStructured(options.runner, {
+      node: 'reporter',
+      instructions: DEFAULT_INSTRUCTIONS.reporter ?? 'Write the report.',
+      prompt: [
+        `Alert: ${JSON.stringify(request.alert)}`,
+        `Signals: ${JSON.stringify(request.signals)}`,
+        `Risk: ${JSON.stringify(request.risk)}`,
+        `Findings: ${quoteUntrusted(JSON.stringify(request.findings))}`,
+        `Analogues: ${JSON.stringify(request.analogues)}`,
+        `Sources: ${quoteUntrusted(JSON.stringify(request.sources))}`,
+        `Deterministic draft: ${JSON.stringify(request.deterministic)}`,
+        'Return a headline and an executive summary grounded only in the data above. Do not give trading advice.',
+      ].join('\n'),
+      schema: reporterAnswerSchema,
+    });
+    return {
+      headline: completion.output.headline,
+      executiveSummary: completion.output.executiveSummary,
+      status: 'completed',
+      steps: completion.steps,
+      executions: [],
+      usage: usageOf(completion),
       provider: completion.provider,
       model: completion.model,
     };

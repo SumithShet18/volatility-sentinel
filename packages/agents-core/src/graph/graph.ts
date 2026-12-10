@@ -11,7 +11,9 @@ import {
   type RiskAssessment,
   type TraceEntry,
 } from '@volsentry/schemas';
+import type { InvocationStep } from '../provider.js';
 import { buildAgentTrace, type TokenTotals } from '../traces.js';
+import type { ToolExecution } from '../tools/types.js';
 import {
   buildRiskAssessment,
   checkCitations,
@@ -117,6 +119,36 @@ function analoguesFromExecutions(
     }
   }
   return analogues;
+}
+
+/**
+ * Numbers the Reporter may restate. They are copied from state the specialists
+ * and the deterministic tools produced, never from the reporter's own prompt.
+ */
+function reporterNumbers(state: State): number[] {
+  const values: Array<number | null | undefined> = [
+    state.alert.z,
+    state.signals.volumeRatio,
+    state.signals.elevatedPeers,
+    state.risk?.score,
+    state.risk?.deterministic,
+    state.risk?.adjustment,
+    state.findings.length,
+    state.analogues.length,
+    state.sources.length,
+    state.route?.selected.length,
+    state.degradedFlags.length,
+    ...state.findings.map((finding) => finding.confidence),
+    ...state.analogues.flatMap((analogue) => [
+      analogue.distance,
+      analogue.forwardReturns.h1,
+      analogue.forwardReturns.h4,
+      analogue.forwardReturns.h24,
+    ]),
+  ];
+  return values.filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  );
 }
 
 const DEGRADED_SUMMARIES: Record<AgentId, string> = {
@@ -300,6 +332,51 @@ export function buildInvestigationGraph(
     return { outcome, update };
   }
 
+  /** Stores an agent_traces row for the supervisor, risk assessor and reporter. */
+  async function recordNodeTrace(
+    state: State,
+    agent: AgentId,
+    startedAt: number,
+    outcome: {
+      steps?: readonly InvocationStep[];
+      executions?: readonly ToolExecution[];
+      usage?: TokenTotals;
+      provider?: string;
+      model?: string;
+      degraded?: boolean;
+      error?: string;
+    },
+    status: AgentTraceStatus,
+  ): Promise<TraceEntry> {
+    const durationMs = Math.max(0, now().getTime() - startedAt);
+    const trace = buildAgentTrace({
+      traceId: newId(),
+      investigationId: investigationIdOf(state),
+      agent,
+      node: agent,
+      startedAt: new Date(startedAt).toISOString(),
+      durationMs,
+      status,
+      steps: outcome.steps ?? [],
+      executions: outcome.executions ?? [],
+      ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
+      ...(outcome.provider === undefined ? {} : { provider: outcome.provider }),
+      ...(outcome.model === undefined ? {} : { model: outcome.model }),
+      degraded: outcome.degraded ?? status === 'degraded',
+      ...(outcome.error === undefined ? {} : { error: outcome.error }),
+    });
+    await deps.traces.save(trace);
+    return traceEntry({
+      node: agent,
+      startedAt: new Date(startedAt).toISOString(),
+      durationMs,
+      status,
+      toolCalls: trace.toolCalls.length,
+      tokens: trace.inputTokens + trace.outputTokens,
+      costUsd: trace.costUsd,
+    });
+  }
+
   function handoffRecord(
     state: State,
     fromAgent: AgentId,
@@ -370,35 +447,86 @@ export function buildInvestigationGraph(
   const supervisor = async (state: State): Promise<Update> => {
     const started = now().getTime();
     const decision = selectRoute(state.alert.tier, state.signals, deps.routing);
+    let route = decision.route;
+    let specialists = decision.specialists;
+    let rationale = decision.rationale;
+    let selectedBy: 'policy' | 'supervisor' = 'policy';
+    const degradedFlags = state.signals.newsConfigured ? [] : ['news_unconfigured'];
+    let supervisorTrace: TraceEntry;
+
+    if (deps.supervisor === undefined) {
+      supervisorTrace = traceEntry({
+        node: 'supervisor',
+        startedAt: new Date(started).toISOString(),
+        durationMs: now().getTime() - started,
+        status: 'completed',
+        toolCalls: 0,
+        tokens: 0,
+        costUsd: 0,
+      });
+    } else {
+      try {
+        const outcome = await deps.supervisor({
+          alert: state.alert,
+          signals: state.signals,
+          policyRoute: decision,
+        });
+        const additions = outcome.additions.filter(
+          (agent) =>
+            isSpecialist(agent) &&
+            !specialists.includes(agent) &&
+            (agent !== 'news_intelligence' || state.signals.newsConfigured),
+        );
+        if (additions.length > 0) {
+          const selected = new Set([...route.selected, ...additions]);
+          const orderedSelected = AGENT_ORDER.filter((agent) => selected.has(agent));
+          route = {
+            ...route,
+            llmAdditions: Array.from(new Set([...route.llmAdditions, ...additions])),
+            selected: orderedSelected,
+          };
+          specialists = orderedSelected;
+          rationale = `${decision.rationale}; supervisor added ${additions.join(', ')}: ${outcome.rationale}`;
+          selectedBy = 'supervisor';
+        } else {
+          rationale = `${decision.rationale}; supervisor: ${outcome.rationale}`;
+          selectedBy = 'supervisor';
+        }
+        supervisorTrace = await recordNodeTrace(state, 'supervisor', started, outcome, 'completed');
+      } catch (error) {
+        degradedFlags.push('supervisor_degraded');
+        supervisorTrace = await recordNodeTrace(
+          state,
+          'supervisor',
+          started,
+          {
+            degraded: true,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'degraded',
+        );
+      }
+    }
+
     const plan = buildPlan({
       alert: state.alert,
-      route: decision.route,
-      specialists: decision.specialists,
-      rationale: decision.rationale,
+      route,
+      specialists,
+      rationale,
       policyVersion: deps.policyVersion,
+      selectedBy,
       now: now(),
       planId: newId(),
       investigationId: investigationIdOf(state),
     });
-    const degradedFlags = state.signals.newsConfigured ? [] : ['news_unconfigured'];
     // The plan is persisted before any specialist can run.
     await deps.plans.save(plan);
 
     return {
       plan,
-      route: decision.route,
+      route,
       degradedFlags,
-      trace: [
-        traceEntry({
-          node: 'supervisor',
-          startedAt: new Date(started).toISOString(),
-          durationMs: now().getTime() - started,
-          status: 'completed',
-          toolCalls: 0,
-          tokens: 0,
-          costUsd: 0,
-        }),
-      ],
+      trace: [supervisorTrace],
     };
   };
 
@@ -513,8 +641,35 @@ export function buildInvestigationGraph(
     let adjustment = 0;
     let justification = deterministicJustification;
     const flags: string[] = [];
+    let riskTrace: TraceEntry;
 
-    if (deps.riskAdjuster !== undefined) {
+    if (deps.riskAssessor !== undefined) {
+      try {
+        const outcome = await deps.riskAssessor({
+          alert: state.alert,
+          signals: state.signals,
+          findings: state.findings,
+          deterministic: scored,
+        });
+        const validated = validateRiskAdjustment(
+          { adjustment: outcome.adjustment, justification: outcome.justification },
+          deps.guardrails.maxRiskAdjustment,
+        );
+        if (validated === undefined) throw new Error('risk adjustment rejected by guardrail');
+        adjustment = validated.adjustment;
+        justification = validated.justification;
+        riskTrace = await recordNodeTrace(state, 'risk_assessor', started, outcome, 'completed');
+      } catch {
+        flags.push('risk_adjustment_rejected');
+        riskTrace = await recordNodeTrace(
+          state,
+          'risk_assessor',
+          started,
+          { degraded: true, error: 'risk adjustment rejected by guardrail' },
+          'degraded',
+        );
+      }
+    } else if (deps.riskAdjuster !== undefined) {
       try {
         const candidate = parseRiskAdjustment(
           await deps.riskAdjuster({
@@ -534,31 +689,106 @@ export function buildInvestigationGraph(
       } catch {
         flags.push('risk_adjustment_rejected');
       }
+      riskTrace = traceEntry({
+        node: 'risk_assessor',
+        startedAt: new Date(started).toISOString(),
+        durationMs: now().getTime() - started,
+        status: flags.length > 0 ? 'degraded' : 'completed',
+        toolCalls: 0,
+        tokens: 0,
+        costUsd: 0,
+      });
+    } else {
+      riskTrace = traceEntry({
+        node: 'risk_assessor',
+        startedAt: new Date(started).toISOString(),
+        durationMs: now().getTime() - started,
+        status: 'completed',
+        toolCalls: 0,
+        tokens: 0,
+        costUsd: 0,
+      });
     }
 
     const assessment: RiskAssessment = buildRiskAssessment(scored, adjustment, justification);
     return {
       risk: assessment,
       ...(flags.length > 0 ? { degradedFlags: flags } : {}),
-      trace: [
-        traceEntry({
-          node: 'risk_assessor',
-          startedAt: new Date(started).toISOString(),
-          durationMs: now().getTime() - started,
-          status: flags.length > 0 ? 'degraded' : 'completed',
-          toolCalls: 0,
-          tokens: 0,
-          costUsd: 0,
-        }),
-      ],
+      trace: [riskTrace],
     };
   };
 
   const reporter = async (state: State): Promise<Update> => {
     const started = now().getTime();
+    if (state.risk === null) throw new Error('the reporter requires a risk assessment');
     const agents = new Set(state.findings.map((finding) => finding.agent));
-    const checked = state.groundednessChecked;
-    const ungrounded = state.ungroundedNumbers;
+    let checked = state.groundednessChecked;
+    let ungrounded = [...state.ungroundedNumbers];
+    let headline = `${state.alert.symbol} ${state.alert.tier} volatility at ${state.alert.ts}`;
+    let executiveSummary =
+      `${agents.size} specialist${agents.size === 1 ? '' : 's'} reviewed the move; ` +
+      `deterministic risk ${state.risk.level} (${state.risk.score}/100).`;
+    const flags: string[] = [];
+    let reporterTrace: TraceEntry;
+
+    if (deps.reporter === undefined) {
+      reporterTrace = traceEntry({
+        node: 'reporter',
+        startedAt: new Date(started).toISOString(),
+        durationMs: now().getTime() - started,
+        status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+        toolCalls: 0,
+        tokens: 0,
+        costUsd: 0,
+      });
+    } else {
+      try {
+        const outcome = await deps.reporter({
+          alert: state.alert,
+          signals: state.signals,
+          findings: state.findings,
+          risk: state.risk,
+          analogues: state.analogues,
+          sources: state.sources,
+          deterministic: { headline, executiveSummary },
+        });
+        const advice =
+          hasTradingAdvice(outcome.headline) || hasTradingAdvice(outcome.executiveSummary);
+        const grounding = checkGroundedness(
+          `${outcome.headline}\n${outcome.executiveSummary}`,
+          reporterNumbers(state),
+          { tolerance: deps.guardrails.groundednessTolerance },
+        );
+        checked += grounding.checkedNumbers;
+        if (advice || grounding.ungroundedNumbers.length > 0) {
+          flags.push(advice ? 'reporter_trading_advice' : 'reporter_ungrounded');
+          ungrounded = [...ungrounded, ...grounding.ungroundedNumbers];
+        } else {
+          headline = outcome.headline;
+          executiveSummary = outcome.executiveSummary;
+        }
+        reporterTrace = await recordNodeTrace(
+          state,
+          'reporter',
+          started,
+          outcome,
+          flags.length > 0 || state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+        );
+      } catch (error) {
+        flags.push('reporter_degraded');
+        reporterTrace = await recordNodeTrace(
+          state,
+          'reporter',
+          started,
+          {
+            degraded: true,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'degraded',
+        );
+      }
+    }
+
     const score =
       checked === 0
         ? ungrounded.length === 0
@@ -566,10 +796,8 @@ export function buildInvestigationGraph(
           : 0
         : Math.max(0, Math.min(1, (checked - ungrounded.length) / checked));
     const draft: ReportDraft = {
-      headline: `${state.alert.symbol} ${state.alert.tier} volatility at ${state.alert.ts}`,
-      executiveSummary:
-        `${agents.size} specialist${agents.size === 1 ? '' : 's'} reviewed the move; ` +
-        `deterministic risk ${state.risk?.level ?? 'unknown'} (${state.risk?.score ?? 0}/100).`,
+      headline,
+      executiveSummary,
       agentCount: agents.size,
       groundedness: {
         score,
@@ -580,18 +808,9 @@ export function buildInvestigationGraph(
     };
     return {
       draft,
-      status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
-      trace: [
-        traceEntry({
-          node: 'reporter',
-          startedAt: new Date(started).toISOString(),
-          durationMs: now().getTime() - started,
-          status: state.degradedFlags.length > 0 ? 'degraded' : 'completed',
-          toolCalls: 0,
-          tokens: 0,
-          costUsd: 0,
-        }),
-      ],
+      status: flags.length > 0 || state.degradedFlags.length > 0 ? 'degraded' : 'completed',
+      ...(flags.length > 0 ? { degradedFlags: flags } : {}),
+      trace: [reporterTrace],
     };
   };
 

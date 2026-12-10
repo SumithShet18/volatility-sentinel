@@ -173,6 +173,8 @@ export const configSchema = z
           volWindowMinutes: z.number().int().positive(),
           correlationWindowMinutes: z.number().int().positive(),
           recentAlertsDays: z.number().int().positive(),
+          /** Lookback for `recall_past_investigations`. */
+          recallWindowHours: z.number().int().positive(),
           analogueLimit: z.number().int().positive(),
           minAnalogues: z.number().int().positive(),
         }),
@@ -462,6 +464,13 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'GEMINI_MODEL', ['agents', 'models', 'gemini']);
   setFromEnv(root, env, 'OPENROUTER_MODEL', ['agents', 'models', 'openrouter']);
   setFromEnv(root, env, 'JUDGE_MODEL', ['agents', 'models', 'judge']);
+  setFromEnv(
+    root,
+    env,
+    'RECALL_WINDOW_HOURS',
+    ['agents', 'tools', 'defaults', 'recallWindowHours'],
+    parseNumber,
+  );
   setFromEnv(root, env, 'LLM_MAX_CALLS', ['agents', 'budgets', 'maxLlmCalls'], parseNumber);
   setFromEnv(root, env, 'LLM_MAX_TOKENS', ['agents', 'budgets', 'maxTokens'], parseNumber);
   setFromEnv(

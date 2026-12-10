@@ -59,7 +59,7 @@ export const toolRegistry: Record<ToolName, ErasedTool> = {
 
 /** Which tools each specialist may select, per section 7.2. */
 export const agentToolNames: Record<AgentId, ToolName[]> = {
-  supervisor: ['get_alert_context', 'get_detector_snapshot', 'recall_past_investigations'],
+  supervisor: ['get_alert_context', 'get_detector_snapshot', 'get_threshold_config'],
   anomaly_investigator: ['get_vol_stats', 'get_baseline_distribution', 'get_recent_alerts'],
   market_analyst: ['get_returns_multi_horizon', 'get_volume_surge', 'get_cross_asset_correlation'],
   historical_analogue: ['find_similar_episodes', 'recall_past_investigations'],

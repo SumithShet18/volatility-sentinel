@@ -638,12 +638,21 @@ describe('tool registry', () => {
     expect(agentToolNames.supervisor).toEqual([
       'get_alert_context',
       'get_detector_snapshot',
-      'recall_past_investigations',
+      'get_threshold_config',
+    ]);
+    expect(agentToolNames.anomaly_investigator).toEqual([
+      'get_vol_stats',
+      'get_baseline_distribution',
+      'get_recent_alerts',
     ]);
     expect(agentToolNames.market_analyst).toEqual([
       'get_returns_multi_horizon',
       'get_volume_surge',
       'get_cross_asset_correlation',
+    ]);
+    expect(agentToolNames.historical_analogue).toEqual([
+      'find_similar_episodes',
+      'recall_past_investigations',
     ]);
     expect(agentToolNames.news_intelligence).toEqual(['grounded_news_search']);
     expect(agentToolNames.reporter).toEqual([]);
