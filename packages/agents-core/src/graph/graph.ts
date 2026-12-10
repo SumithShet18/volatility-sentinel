@@ -694,7 +694,10 @@ export function buildInvestigationGraph(
         );
         if (validated === undefined) throw new Error('risk adjustment rejected by guardrail');
         // The written justification is agent text, so every number in it must
-        // come from the risk tools, the deterministic score or the bound.
+        // come from the risk tools, the deterministic score, the bound or the
+        // alert's own measured inputs. The inputs are known to the node, so
+        // quoting them is not an invention; a number that none of them holds
+        // still is.
         const grounding = checkGroundedness(
           validated.justification,
           [
@@ -702,6 +705,9 @@ export function buildInvestigationGraph(
             validated.adjustment,
             deps.guardrails.maxRiskAdjustment,
             100,
+            ...(state.alert.z == null ? [] : [state.alert.z]),
+            state.signals.volumeRatio,
+            state.signals.elevatedPeers,
             ...toolNumbers(outcome.steps ?? [], outcome.executions ?? []),
           ],
           { tolerance: deps.guardrails.groundednessTolerance },

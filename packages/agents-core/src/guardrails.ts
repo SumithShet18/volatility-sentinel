@@ -73,7 +73,15 @@ function parseToken(token: string): number {
   return Number(cleaned);
 }
 
+/**
+ * Compares a claimed number with an expected number. The tolerance is
+ * relative to the expected value, with a small absolute floor. Zero has no
+ * meaningful relative tolerance, so only an exact zero matches a zero: without
+ * that rule a percent conversion (`60` -> `0.6` -> `0.006`) would sit inside
+ * the absolute floor of a tool output of `0` and ground any number at all.
+ */
 function withinTolerance(value: number, expected: number, tolerance: number): boolean {
+  if (expected === 0) return value === 0;
   const absolute = Math.max(tolerance, Math.abs(expected) * tolerance);
   return Math.abs(value - expected) <= absolute;
 }

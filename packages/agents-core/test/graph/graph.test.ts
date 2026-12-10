@@ -789,6 +789,32 @@ describe('investigation graph', () => {
     expect(trace?.error).toContain('ungrounded numbers: 60');
   });
 
+  it('accepts a risk justification that quotes the alert inputs', async () => {
+    const h = harness({
+      anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph({
+        ...h.deps,
+        riskAssessor: async () => ({
+          adjustment: 5,
+          justification: 'A z-score of 6 with a volume ratio of 1 justifies a small increase.',
+        }),
+      }),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-risk-grounded',
+    );
+
+    const trace = h.traces.traces.find((entry) => entry.agent === 'risk_assessor');
+    expect(state.degradedFlags).not.toContain('risk_adjustment_rejected');
+    expect(state.risk?.adjustment).toBe(5);
+    expect(trace?.status).toBe('completed');
+  });
+
   it('keeps the reporter trace green when only an earlier node degraded', async () => {
     const h = harness({
       anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),

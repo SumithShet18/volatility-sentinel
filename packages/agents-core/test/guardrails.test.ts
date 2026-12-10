@@ -75,6 +75,15 @@ describe('groundedness guardrail', () => {
     expect(result.score).toBe(0);
   });
 
+  it('does not let a zero in the evidence ground every number', () => {
+    // A tool output of 0 (no elevated peers) must not accept a percent
+    // conversion of an unrelated claim.
+    const result = checkGroundedness('The deterministic score of 60.', [0], { tolerance: 0.01 });
+    expect(result.ungroundedNumbers).toEqual(['60']);
+    const zero = checkGroundedness('There were 0 elevated peers.', [0], { tolerance: 0.01 });
+    expect(zero.ungroundedNumbers).toEqual([]);
+  });
+
   it('scores text without numbers as fully grounded', () => {
     expect(checkGroundedness('No numeric claim here.', [], { tolerance: 0.01 })).toEqual({
       score: 1,
