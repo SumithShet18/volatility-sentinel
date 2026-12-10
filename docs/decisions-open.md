@@ -251,6 +251,33 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** The count is already indexed by `(symbol, ts)`, is deterministic at the alert timestamp, and captures whether the episode was systemic rather than idiosyncratic, which is the property the analogue comparison needs. It is labelled "peer state" in the tool output to avoid claiming a Pearson correlation that was not computed.
 - **Impact:** `packages/agents-core/src/tools/analogues.ts`; `docs/agents.md`; P5 backlog if a true pairwise correlation is wanted.
 
+### A29 - Dates, calendar years and time units are temporal, not numeric claims
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** Groundedness compares every number in agent text with the numbers in that agent's tool output. A date ("December 30, 2022") and a duration ("24h") are not market claims, but a naive check treated both as unsupported numbers and replaced good findings with the degraded fallback.
+- **Assumption:** `stripTemporal` removes ISO timestamps, named dates ("30 December 2022", "December 30, 2022"), month-year pairs and standalone calendar years in the range 1900-2099 before numbers are extracted. A number followed by a time unit is also compared in minutes, so "24h" matches 1440 and "90m" matches 90. A bare number with no unit is never converted, so a price, a z-score or a percentile is still checked as written.
+- **Rationale:** The archive rows and the news snippets are full of dates, and a finding that cites the alert day or the 24-hour window is describing evidence, not inventing a number. Converting only explicit time units keeps the check strict where it matters: a claim that changes a value is still rejected.
+- **Impact:** `packages/agents-core/src/guardrails.ts`; `packages/agents-core/test/guardrails.test.ts`.
+
+### A30 - Model prose in the risk and reporter nodes is grounded too
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** The guardrail table says every number in agent text must appear in that agent's tool output, but only the specialist summaries and the reporter's prose were checked. A live run showed the risk assessor writing "the deterministic score of 60" while `risk_score` had returned 50.
+- **Assumption:** The risk assessor's written justification is checked against the numbers its own tools returned, plus the deterministic score, the adjustment, the configured bound and the 0..100 scale. An ungrounded justification is refused like an out-of-range adjustment (`risk_adjustment_rejected`) and the deterministic score and justification are kept. The reporter's prose is checked against the accepted findings, the analogues and the risk scale, as before.
+- **Rationale:** The justification is shown to the operator as the reason for the score. A number that no tool produced is exactly the failure the groundedness guardrail exists to stop, and the deterministic justification is always available as the truthful fallback.
+- **Impact:** `packages/agents-core/src/graph/graph.ts`; `packages/agents-core/test/graph/graph.test.ts`.
+
+### A31 - An analogue row names the asset it belongs to
+
+- **Date:** 2026-12-10
+- **Status:** Locked for P3
+- **Question:** `find_similar_episodes` takes an optional `symbol`, and the model may compare the alerted asset with another one. The report's analogue rows had no symbol field, so a cross-asset analogue was indistinguishable from one of the alert's own.
+- **Assumption:** The report's analogue schema carries an optional `symbol`, filled from the tool output the row came from, and the Agent page shows it. The instruction tells the Historical Analogue to start from the alerted symbol and to look at another asset only when the cross-asset context is the point of the comparison.
+- **Rationale:** The episode id already contains the symbol, but the field makes the comparison explicit in the stored report and keeps the report honest when the model widens the search.
+- **Impact:** `packages/schemas/src/investigation.ts`; `packages/agents-core/src/graph/graph.ts`; `apps/web/src/pages/AgentsPage.tsx`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |

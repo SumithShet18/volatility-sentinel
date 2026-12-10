@@ -822,3 +822,94 @@ npm run infra:config   # docker compose config: pass
 Telegram. All model output in this section is exercised with injected invokers
 and the tests prove the schema, guardrail, trace and report paths, not a live
 provider call. P5 backlog item 1 keeps that run open.
+
+## P3.9 hardening - the live investigation path, measured
+
+### What was wrong when the first live run was attempted
+
+The first live run failed in ways the injected tests could not show:
+
+- `find_similar_episodes` timed out after 10 s on the 2020-2022 archive. The
+  elevated-peer count was a correlated subquery per candidate episode, so it
+  scanned every `volatility` chunk once per episode. The query now computes the
+  peer count in one grouped pass, and migration `0012_elevated_peer_index.sql`
+  adds the partial index `(ts, symbol) WHERE tier <> 'Normal'` that the pass
+  needs. The same query returns the same five analogues for the same anchor in
+  about 4.9 s, measured in `psql` on the archive.
+- A handoff to the supervisor (a non-specialist) crashed the graph, and a
+  self-handoff could not be persisted under the handoff schema. Both are now
+  refused: the target never runs, the run continues, and the refusal is
+  flagged (`handoff_rejected:<agent>`).
+- A failed tool execution returned an empty `outputHash`, which the report
+  schema rejects (`min(1)`). The failure path now hashes the error object.
+- `ToolDatabase.verify()` compared `statement_timeout` to the string `8000ms`,
+  but Postgres reports `8s`. `parsePostgresDurationMs` compares durations.
+- Groundedness rejected dates ("December 30, 2022") and time units ("24h") as
+  unsupported numbers. `stripTemporal` now removes ISO timestamps, named dates,
+  month-year pairs and standalone calendar years, and a number with an explicit
+  time unit is also compared in minutes (assumption A29).
+- The Risk Assessor reported every failure as "risk adjustment rejected by
+  guardrail" and dropped the model's usage. A provider failure is now
+  `risk_assessor_degraded`, a guardrail rejection is `risk_adjustment_rejected`,
+  both keep the real error in the trace, and the model's token usage survives a
+  rejection. The written justification is grounded like any other agent text
+  (assumption A30).
+- The report's analogue list had no asset, so a cross-asset analogue was
+  indistinguishable from one of the alert's own; the row now carries the symbol
+  (assumption A31). A re-check that actually ran is now counted in
+  `route.rechecks`, and a reporter that produced grounded prose is not marked
+  degraded because an earlier node was.
+
+### The live run (real providers)
+
+`npm run agents:live-smoke -- BTCUSDT-1672412099999 open` against the archived
+alert of 2022-12-30, with `PRIMARY_LLM_PROVIDER=gemini`,
+`FALLBACK_LLM_PROVIDER=openrouter` and `NEWS_PROVIDER=tavily`. The model id is
+`gemini-3.5-flash-lite`; `gemini-2.5-flash` is no longer served to new users
+and now fails at the provider.
+
+Stored investigation id:
+`BTCUSDT-1672412099999:manual:live-smoke-1796882385277`.
+
+| Agent | Status | Tool calls actually executed |
+|---|---|---|
+| supervisor | completed | `get_alert_context`, `get_detector_snapshot`, `get_threshold_config` |
+| anomaly_investigator | completed | `get_vol_stats`, `get_baseline_distribution`, `get_recent_alerts` |
+| market_analyst | completed | `get_returns_multi_horizon`, `get_volume_surge`, `get_cross_asset_correlation` |
+| historical_analogue | completed | `find_similar_episodes`, `recall_past_investigations` |
+| news_intelligence | completed | `grounded_news_search` |
+| risk_assessor | completed | `risk_score`, `get_threshold_config` |
+| reporter | completed | none |
+
+Measured report values:
+
+- risk: Medium, deterministic 50, adjustment 0, score 50/100;
+- groundedness: score 1, 37 numbers checked, 0 ungrounded;
+- analogues: 5, all `BTCUSDT` closed episodes from 2020-2022;
+- sources: 2 live Tavily URLs;
+- degraded flags: none;
+- usage: 24,282 tokens, USD 0.0118;
+- wall clock: 43.7 s.
+
+Every number above is read back from the stored `investigations` and
+`agent_traces` rows of that run, not from the model's own summary.
+
+### Gates at this commit
+
+```
+npm run lint           # eslint .: pass
+npm run format:check   # All matched files use Prettier code style
+npm run typecheck      # tsc --noEmit + web typecheck: pass
+npm run test:coverage
+Test Files  43 passed (43)
+     Tests  403 passed (403)
+Statements 92.63% (1810/1954), Branches 81.86% (1097/1340),
+Functions 89.97% (377/419), Lines 93.91% (1666/1774)
+npm run infra:config   # docker compose config: pass
+```
+
+**NOT RUN:** the Telegram delivery path. `TELEGRAM_ENABLED` was `false` for
+these runs, so no message was sent and no Telegram response id exists. The
+Telegram send is covered by the service tests, not by a live send. P5 backlog
+item 1 keeps the live Telegram send open.
+

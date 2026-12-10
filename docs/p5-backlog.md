@@ -6,14 +6,22 @@ close it. Nothing here is claimed as implemented anywhere else in the docs.
 
 ## 1. Live end-to-end smoke run (LLM + Tavily + Telegram)
 
-- **Missing:** no run this session drove a real alert through Gemini (or
-  OpenRouter), a live Tavily call and a real Telegram send, and no screenshot or
-  transcript of one exists.
-- **Why deferred:** the owner dropped it for this session; the free-tier keys are
-  present but the daily Tavily cap was already partly consumed, and a failed send
-  would say nothing about the deterministic paths that the unit and graph tests
-  already cover.
-- **Status:** **NOT RUN**. Never treat the harness as proof of a live call.
+- **Missing:** the Telegram delivery path was never exercised live. The model
+  and news legs are done: a real alert ran through Gemini (with OpenRouter as
+  fallback), a live Tavily search and the real archive, and the stored report
+  was read back. `TELEGRAM_ENABLED` was `false` for those runs, so no message
+  was sent and no Telegram response id exists.
+- **Why deferred:** the Telegram bot token was not configured for the live run,
+  and a send that fails for a transport reason would say nothing about the
+  investigation path, which is covered by the measured run in
+  `docs/verification-p3.md` (P3.9 hardening).
+- **Status:** **PARTLY RUN**. Live LLM and live Tavily are **DONE** (stored
+  investigation `BTCUSDT-1672412099999:manual:live-smoke-1796882385277`, every
+  agent executed with exactly the tools of the section 7.2 table, 24,282 tokens,
+  USD 0.0118, groundedness 1.0, 5 analogues, 2 live sources). The live
+  Telegram send is **NOT RUN**. Never treat the harness as proof of a live
+  call: every number above is read back from the stored `investigations` and
+  `agent_traces` rows.
 - **Acceptance:** start `docker compose up -d --wait`, the producer, processor,
   sink and agents service against real keys, replay one labelled 8.2 window, and
   paste the stored `investigations` row, the published message and the Telegram

@@ -82,6 +82,13 @@ Every database-backed tool also filters in code, not only in SQL, so a row
 timestamped after the alert can never reach the output even if a query is
 changed. `risk_score` performs no database read at all.
 
+`find_similar_episodes` computes the elevated-peer count of the candidate
+episodes in one grouped pass over the elevated rows in range, not with a
+correlated subquery per episode. The partial index
+`volatility_elevated_ts_idx (ts, symbol) WHERE tier <> 'Normal'` (migration
+`0012`) keeps that pass small; without it the query exceeds the tool timeout on
+the 2020-2022 archive.
+
 Tool connections use the SELECT-only role (`DATABASE_READONLY_URL`, created by
 `npm run db:readonly-role`). `createToolDatabase` additionally starts every
 session with `default_transaction_read_only=on` and a Postgres
@@ -219,7 +226,16 @@ same `thread_id` after its last completed node instead of starting over.
   route/draft (`supervisor_degraded`, `reporter_degraded`); reporter prose with
   trading advice or an ungrounded number is replaced by the deterministic draft
   and flagged (`reporter_trading_advice`, `reporter_ungrounded`); and a risk
-  adjustment outside the bound is refused (`risk_adjustment_rejected`).
+  adjustment outside the bound is refused (`risk_adjustment_rejected`). A risk
+  assessor that fails before it answers is flagged `risk_assessor_degraded`
+  instead, so a provider outage is not reported as a guardrail rejection
+  (assumption A30).
+- A node's own trace status describes that node. An earlier degraded node does
+  not mark the reporter's trace degraded; the investigation as a whole is still
+  degraded because of the flags it carries.
+- Dates, calendar years and explicit time units are not treated as numeric
+  claims: `stripTemporal` removes them and a number with a time unit is also
+  compared in minutes (assumption A29).
 - `packages/agents-core/src/guardrails.ts` holds the pure checkers; they are
   unit-tested without a database or a model.
 - The report schema in `packages/schemas` re-applies the advice rule, so a
@@ -229,7 +245,7 @@ same `thread_id` after its last completed node instead of starting over.
 
 ## 7. Outputs
 
-`InvestigationReport` is defined in `packages/schemas`. It includes the headline, risk breakdown, executive summary, per-agent findings, analogues, sources, monitoring actions, optional threshold proposal, route, trace, groundedness, degraded flags, usage and duration. Reports are persisted to TimescaleDB, published to `crypto-investigations`, sent to Telegram for High risk, and shown in the dashboard.
+`InvestigationReport` is defined in `packages/schemas`. It includes the headline, risk breakdown, executive summary, per-agent findings, analogues, sources, monitoring actions, optional threshold proposal, route, trace, groundedness, degraded flags, usage and duration. An analogue row carries the asset it belongs to, because the Historical Analogue may compare the alerted symbol with another one (assumption A31). Reports are persisted to TimescaleDB, published to `crypto-investigations`, sent to Telegram for High risk, and shown in the dashboard.
 
 ### 7.1 Service wiring
 
