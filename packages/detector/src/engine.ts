@@ -288,14 +288,18 @@ export class DetectorEngine {
     };
   }
 
+  /**
+   * Drops history older than the longest look-back. Candles arrive in strict
+   * time order, so the oldest keys are at the front of the map and the scan
+   * stops at the first key that is still inside the window.
+   */
   private prune(openTime: number): void {
     const cutoff = openTime - HISTORY_MINUTES * MINUTE_MS;
     for (const key of this.closes.keys()) {
-      if (key < cutoff) {
-        this.closes.delete(key);
-        this.candles.delete(key);
-        this.quotes.delete(key);
-      }
+      if (key >= cutoff) break;
+      this.closes.delete(key);
+      this.candles.delete(key);
+      this.quotes.delete(key);
     }
   }
 }

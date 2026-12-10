@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-12-10T02:20:37.788Z",
+  "anchor": {
+    "alertId": "BTCUSDT-1672412099999",
+    "symbol": "BTCUSDT",
+    "ts": "2022-12-30T14:54:59.999Z",
+    "tier": "High",
+    "episodeStart": "2022-12-30T14:54:59.999Z",
+    "source": "archive"
+  },
+  "configVersion": "af512a10ac52",
+  "output": {
+    "symbol": "BTCUSDT",
+    "asOf": "2022-12-30T14:54:59.999Z",
+    "features": {
+      "vol15m": 0.0010461565551391021,
+      "z": 7.045660362546302,
+      "volumeRatio": 1.4248339565413781
+    },
+    "analogues": [
+      {
+        "episodeId": "BTCUSDT-1601793419999",
+        "start": "2020-10-04T06:36:59.999Z",
+        "distance": 0.513127,
+        "maxTier": "High",
+        "durationMinutes": 18,
+        "forwardReturns": {
+          "h1": 0.0001027064,
+          "h4": -0.0027287855,
+          "h24": 0.001966497
+        }
+      },
+      {
+        "episodeId": "BTCUSDT-1593280619999",
+        "start": "2020-06-27T17:56:59.999Z",
+        "distance": 1.032318,
+        "maxTier": "Elevated",
+        "durationMinutes": 23,
+        "forwardReturns": {
+          "h1": 0.0008381962,
+          "h4": -0.0029424868,
+          "h24": 0.0067297697
+        }
+      },
+      {
+        "episodeId": "BTCUSDT-1670201459999",
+        "start": "2022-12-05T00:50:59.999Z",
+        "distance": 1.085954,
+        "maxTier": "Elevated",
+        "durationMinutes": 16,
+        "forwardReturns": {
+          "h1": 0.002451742,
+          "h4": 0.003597747,
+          "h24": -0.0118689639
+        }
+      },
+      {
+        "episodeId": "BTCUSDT-1603722839999",
+        "start": "2020-10-26T14:33:59.999Z",
+        "distance": 1.112262,
+        "maxTier": "High",
+        "durationMinutes": 169,
+        "forwardReturns": {
+          "h1": -0.0057100873,
+          "h4": -0.0172190668,
+          "h24": 0.0155423976
+        }
+      },
+      {
+        "episodeId": "BTCUSDT-1666103939999",
+        "start": "2022-10-18T14:38:59.999Z",
+        "distance": 1.138194,
+        "maxTier": "Elevated",
+        "durationMinutes": 21,
+        "forwardReturns": {
+          "h1": -0.0037425933,
+          "h4": -0.0038569889,
+          "h24": -0.0105300693
+        }
+      }
+    ],
+    "forwardSummary": [
+      {
+        "horizonHours": 1,
+        "samples": 5,
+        "mean": -0.0012120072,
+        "median": 0.0001027064,
+        "positiveShare": 0.6
+      },
+      {
+        "horizonHours": 4,
+        "samples": 5,
+        "mean": -0.0046299162,
+        "median": -0.0029424868,
+        "positiveShare": 0.2
+      },
+      {
+        "horizonHours": 24,
+        "samples": 5,
+        "mean": 0.0003679262,
+        "median": 0.001966497,
+        "positiveShare": 0.6
+      }
+    ],
+    "minAnalogues": 3,
+    "insufficientHistory": false
+  },
+  "maskViolations": [],
+  "maskOk": true
+}

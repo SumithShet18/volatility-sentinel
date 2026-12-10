@@ -7,7 +7,11 @@ export type Symbol = z.infer<typeof symbolSchema>;
 export const tierSchema = z.enum(['Normal', 'Elevated', 'High']);
 export type Tier = z.infer<typeof tierSchema>;
 
-export const sourceSchema = z.enum(['live', 'replay']);
+/**
+ * Where a row came from. `archive` marks detector output rebuilt from
+ * historical candles for the analogue index; it is never a live alert.
+ */
+export const sourceSchema = z.enum(['live', 'replay', 'archive']);
 export type Source = z.infer<typeof sourceSchema>;
 
 export const isoTimestampSchema = z.string().refine((value) => {

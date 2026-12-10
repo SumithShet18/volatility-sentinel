@@ -158,6 +158,14 @@ describe('volatility schema', () => {
     expect(volatilityRowSchema.safeParse({ ...validVolRow, percentile: 101 }).success).toBe(false);
     expect(volatilityRowSchema.safeParse({ ...validVolRow, tier: 'Extreme' }).success).toBe(false);
   });
+
+  it('accepts archive rows and rejects an unknown source', () => {
+    expect(volatilityRowSchema.safeParse({ ...validVolRow, source: 'archive' }).success).toBe(true);
+    expect(alertEventSchema.safeParse({ ...validAlert, source: 'archive' }).success).toBe(true);
+    expect(volatilityRowSchema.safeParse({ ...validVolRow, source: 'unknown' }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe('alert schema', () => {

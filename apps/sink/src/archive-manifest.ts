@@ -84,3 +84,70 @@ ON CONFLICT (file_sha256) DO UPDATE SET
   last_close_time = EXCLUDED.last_close_time,
   imported_at = now()
 `;
+
+/** One entry of the pinned archive manifest. */
+export interface ManifestEntry {
+  fileName: string;
+  sha256: string;
+  symbol: Symbol;
+  bytes: number;
+  rows: number;
+  firstOpenTime: string;
+  lastCloseTime: string;
+}
+
+/** What the file on disk actually contains. */
+export interface ManifestFileFacts {
+  sha256: string;
+  bytes: number;
+  /** Candle rows parsed from the file. */
+  rows: number;
+  /** Open times that appear more than once in the file. */
+  duplicateOpenTimes: number;
+}
+
+export interface ManifestVerification {
+  fileName: string;
+  symbol: Symbol;
+  ok: boolean;
+  problems: string[];
+  expected: { sha256: string; bytes: number; rows: number };
+  actual: ManifestFileFacts | null;
+}
+
+/**
+ * Compares a pinned manifest entry with the file on disk. Every difference is
+ * reported; a file is only accepted when the hash, the byte count and the row
+ * count all match and the file has no duplicate open times.
+ */
+export function verifyManifestEntry(
+  entry: ManifestEntry,
+  actual: ManifestFileFacts | null,
+): ManifestVerification {
+  const expected = { sha256: entry.sha256, bytes: entry.bytes, rows: entry.rows };
+  if (actual === null) {
+    return {
+      fileName: entry.fileName,
+      symbol: entry.symbol,
+      ok: false,
+      problems: ['file not found'],
+      expected,
+      actual: null,
+    };
+  }
+
+  const problems: string[] = [];
+  if (actual.sha256 !== entry.sha256) problems.push('sha256 mismatch');
+  if (actual.bytes !== entry.bytes) problems.push('byte count mismatch');
+  if (actual.rows !== entry.rows) problems.push('row count mismatch');
+  if (actual.duplicateOpenTimes > 0) problems.push('duplicate open times in the source file');
+
+  return {
+    fileName: entry.fileName,
+    symbol: entry.symbol,
+    ok: problems.length === 0,
+    problems,
+    expected,
+    actual,
+  };
+}

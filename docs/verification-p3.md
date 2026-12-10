@@ -125,6 +125,120 @@ Test Files  18 passed (18)
 All files: 94.49% statements, 89.30% branches, 96.03% lines
 ```
 
+## P3.1 rework — data-quality report, manifest verification and analogue index
+
+This section supersedes the P3.1 notes above for the archive deliverable. It was
+measured on 2026-12-10 against the pinned 2020-01-01 → 2023-01-01 range.
+
+### What changed
+
+- `apps/sink/src/verify-archive-manifest.ts` recomputes SHA-256, byte size, row
+  count and duplicate open times for every file in
+  `infra/archive/binance-1m-2020-2022.manifest.json`, writes
+  `eval/results/archive-manifest-verification.json` and
+  `docs/archive-manifest-verification.md`, and exits non-zero on any mismatch.
+  Run with `CANDLE_DIR=<raw root> npm run archive:verify`.
+- `apps/sink/src/data-quality.ts` and `data-quality-report.ts` measure coverage
+  per symbol and per symbol-month and write `docs/data-quality-report.md`
+  (`npm run archive:quality`). Gaps, longest gap, missing minutes, zero-volume
+  minutes and duplicate open times are counted from the stored archive candles.
+- `apps/sink/src/analogue-index.ts` reuses the live `DetectorEngine` over the
+  archive and persists `volatility`, `episodes` and `alerts` with
+  `source = 'archive'`. Rows are dense inside an episode and one per 15-minute
+  baseline grid step outside it. `build-analogue-index.ts` is the CLI
+  (`npm run archive:index -- --symbols=...`), and insert batches are sized from
+  the 65535 bind-parameter limit.
+- `infra/db/migrations/0010_archive_source.sql` widens the `source` check on
+  `volatility`, `episodes` and `alerts` to include `archive`.
+- `packages/detector/src/engine.ts` stops its history scan at the first key
+  still inside the 24-hour window; candles arrive in time order, so the result
+  is identical and the scan is cheaper.
+- `packages/schemas` exports `archive` in `sourceSchema`.
+
+### Manifest verification
+
+```
+verified 101/101 archive files; wrote eval/results/archive-manifest-verification.json and docs/archive-manifest-verification.md
+```
+
+101 files, 101 verified, 0 failed, 0 duplicate open times in the source files.
+
+### Data quality (measured, not estimated)
+
+| Symbol | Candles | Expected minutes | Coverage | Missing minutes | Gaps | Longest gap (min) | Zero-volume minutes | Duplicate open times | Manifest rows |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BTCUSDT | 1,575,994 | 1,578,240 | 99.86% | 2,246 | 14 | 354 | 138 | 0 | 1,575,994 |
+| ETHUSDT | 1,575,993 | 1,578,240 | 99.86% | 2,247 | 14 | 354 | 137 | 0 | 1,575,993 |
+| SOLUSDT | 1,255,415 | 1,256,760 | 99.89% | 1,345 | 9 | 284 | 22,143 | 0 | 1,255,415 |
+
+Stored candles equal the manifest row count for every symbol, so the import did
+not drop or duplicate a row. SOLUSDT is listed from 2020-08-11, which the
+data-quality report marks as a `(partial)` first month.
+
+### Analogue index
+
+```
+npm run archive:index -- --from=2020-01-01 --to=2023-01-01 --symbols=BTCUSDT
+BTCUSDT: 1575994 candles, 160205 volatility rows, 2028 episodes (2028 closed), 4523 alerts
+npm run archive:index -- ... --symbols=ETHUSDT
+ETHUSDT: 1575993 candles, 162177 volatility rows, 2135 episodes (2135 closed), 4777 alerts
+npm run archive:index -- ... --symbols=SOLUSDT
+SOLUSDT: 1255415 candles, 128295 volatility rows, 1691 episodes (1691 closed), 3718 alerts
+```
+
+The stored read model is 450,677 `volatility` rows, 5,854 closed `episodes` and
+13,018 `alerts`, all with `source = 'archive'`. The live rows (about 1,600 per
+symbol around 2026-12-03) are untouched: the upsert only updates a row whose
+stored source is `archive`.
+
+### Forward outcomes from the real index
+
+`npm run analogue:prove -- --symbol=BTCUSDT --limit=5` anchors on the real High
+episode `BTCUSDT-1672412099999` at 2022-12-30T14:54:59.999Z
+(vol15m=0.001046, z=7.0457, volumeRatio=1.4248) and reads the nearest closed
+historical episodes:
+
+| Episode | Start | Max tier | Duration (min) | Distance | 1h | 4h | 24h |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BTCUSDT-1601793419999 | 2020-10-04T06:36:59.999Z | High | 18 | 0.5131 | 0.01% | -0.27% | 0.20% |
+| BTCUSDT-1593280619999 | 2020-06-27T17:56:59.999Z | Elevated | 23 | 1.0323 | 0.08% | -0.29% | 0.67% |
+| BTCUSDT-1670201459999 | 2022-12-05T00:50:59.999Z | Elevated | 16 | 1.0860 | 0.25% | 0.36% | -1.19% |
+| BTCUSDT-1603722839999 | 2020-10-26T14:33:59.999Z | High | 169 | 1.1123 | -0.57% | -1.72% | 1.55% |
+| BTCUSDT-1666103939999 | 2022-10-18T14:38:59.999Z | Elevated | 21 | 1.1382 | -0.37% | -0.39% | -1.05% |
+
+Forward summary: 1h mean -0.12% / median 0.01% / 60% positive; 4h mean -0.46% /
+median -0.29% / 20% positive; 24h mean 0.04% / median 0.20% / 60% positive (5
+samples each). The lookahead check reports that every analogue starts at least
+24 hours before the anchor. The output is written to
+`eval/results/analogue-proof.{json,md}`.
+
+### Resume proof
+
+```
+npm run db:import-candles -- "--symbols=BTCUSDT,ETHUSDT,SOLUSDT" --from=2020-01-01 --to=2023-01-01 --layout=monthly --resume
+SOLUSDT: 0 candles from 29 file(s)
+imported 0 candles
+```
+
+All 101 files were reported `skipped (already imported)`; `archive_files` stayed
+at 101, so a rerun is idempotent.
+
+### Gates at this commit
+
+```
+npm run lint          # eslint .: pass
+npm run format:check  # All matched files use Prettier code style
+npm run typecheck     # tsc --noEmit + web typecheck: pass
+npm run test:coverage
+ Test Files  42 passed (42)
+      Tests  382 passed (382)
+Statements : 92.48% (1649/1783)
+Branches   : 81.70% (996/1219)
+Functions  : 90.25% (352/390)
+Lines      : 93.81% (1518/1618)
+npm run infra:config  # docker compose config: pass
+```
+
 ## P3.2 - Provider abstraction, budgets and cost accounting
 
 ### What changed

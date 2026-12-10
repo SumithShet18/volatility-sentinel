@@ -9,11 +9,15 @@
     "migrate": "tsx src/migrate.ts",
     "readonly-role": "tsx src/create-readonly-role.ts",
     "import-candles": "tsx src/import-candles.ts",
+    "verify-archive": "tsx src/verify-archive-manifest.ts",
+    "data-quality": "tsx src/data-quality-report.ts",
+    "build-index": "tsx src/build-analogue-index.ts",
     "verify-replay": "tsx src/verify-replay.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@volsentry/config": "0.1.0",
+    "@volsentry/detector": "0.1.0",
     "@volsentry/messaging": "0.1.0",
     "@volsentry/schemas": "0.1.0",
     "fastify": "^5.12.8",
