@@ -1,19 +1,42 @@
 import { Kafka, type Consumer } from 'kafkajs';
+import { z } from 'zod';
 import type { AppConfig } from '@volsentry/config';
 import { decodeMessage, topicNames, topicPlan, type TopicSpec } from '@volsentry/messaging';
 import {
   alertEventSchema,
+  investigationEventSchema,
   investigationReportSchema,
   volatilityRowSchema,
 } from '@volsentry/schemas';
 
-export type StreamChannel = 'volatility' | 'alerts' | 'investigations';
-export type StreamPayload = { channel: StreamChannel; symbol: string | null; data: unknown };
+/**
+ * The published shape of one progress event. The envelope carries the global
+ * event id, which the SSE stream uses as its resume cursor.
+ */
+export const investigationEventEnvelopeSchema = z
+  .object({
+    eventId: z.number().int().nonnegative(),
+    event: investigationEventSchema,
+  })
+  .strict();
+
+export type InvestigationEventEnvelope = z.infer<typeof investigationEventEnvelopeSchema>;
+
+export type StreamChannel = 'volatility' | 'alerts' | 'investigations' | 'investigation-events';
+export type StreamPayload = {
+  channel: StreamChannel;
+  symbol: string | null;
+  /** The stream cursor. Every frame carries one so a client can resume. */
+  id: string | null;
+  data: unknown;
+};
 
 export interface SseClient {
   id: string;
   channels: Set<StreamChannel>;
   symbols: Set<string> | null;
+  /** The last event id the client already has, from `Last-Event-ID`. */
+  lastEventId: number | null;
   write: (chunk: string) => boolean;
   end: () => void;
   closed: () => boolean;
@@ -74,6 +97,7 @@ export function createStreamHub(
     [names.volatility]: 'volatility',
     [names.alerts]: 'alerts',
     [names.investigations]: 'investigations',
+    [names.investigationEvents]: 'investigation-events',
   };
   const clients = new Map<string, SseClient>();
   const stats: StreamStats = {
@@ -111,7 +135,8 @@ export function createStreamHub(
 
   function broadcast(payload: StreamPayload): void {
     stats.received += 1;
-    const line = `event: ${payload.channel}\ndata: ${JSON.stringify(payload.data)}\n\n`;
+    const id = payload.id === null ? '' : `id: ${payload.id}\n`;
+    const line = `event: ${payload.channel}\n${id}data: ${JSON.stringify(payload.data)}\n\n`;
 
     for (const client of clients.values()) {
       if (!client.channels.has(payload.channel)) continue;
@@ -137,7 +162,12 @@ export function createStreamHub(
     if (channel === 'volatility') {
       const decoded = decodeMessage(buffer, volatilityRowSchema);
       if (decoded.ok) {
-        broadcast({ channel, symbol: decoded.value.symbol, data: decoded.value });
+        broadcast({
+          channel,
+          symbol: decoded.value.symbol,
+          id: null,
+          data: decoded.value,
+        });
       }
       return;
     }
@@ -145,14 +175,27 @@ export function createStreamHub(
     if (channel === 'alerts') {
       const decoded = decodeMessage(buffer, alertEventSchema);
       if (decoded.ok) {
-        broadcast({ channel, symbol: decoded.value.symbol, data: decoded.value });
+        broadcast({ channel, symbol: decoded.value.symbol, id: null, data: decoded.value });
+      }
+      return;
+    }
+
+    if (channel === 'investigation-events') {
+      const decoded = decodeMessage(buffer, investigationEventEnvelopeSchema);
+      if (decoded.ok) {
+        broadcast({
+          channel,
+          symbol: decoded.value.event.symbol,
+          id: String(decoded.value.eventId),
+          data: decoded.value.event,
+        });
       }
       return;
     }
 
     const decoded = decodeMessage(buffer, investigationReportSchema);
     if (decoded.ok) {
-      broadcast({ channel, symbol: decoded.value.symbol, data: decoded.value });
+      broadcast({ channel, symbol: decoded.value.symbol, id: null, data: decoded.value });
     }
   }
 

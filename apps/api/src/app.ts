@@ -15,11 +15,13 @@ import {
   configResponseSchema,
   episodesResponseSchema,
   healthResponseSchema,
+  investigationEventsResponseSchema,
   investigationResponseSchema,
   investigationsResponseSchema,
   liveResponseSchema,
   limitationsResponseSchema,
   pipelineResponseSchema,
+  runningInvestigationsResponseSchema,
   symbolSchema,
   thresholdsResponseSchema,
   volatilityResponseSchema,
@@ -41,10 +43,13 @@ import {
   readEpisodes,
   readFreshness,
   readInvestigation,
+  readInvestigationEvents,
+  readInvestigationEventsAfter,
   readInvestigations,
   readLatestVolatility,
   readProposals,
   readRecentAlerts,
+  readRunningInvestigations,
   readVolatility,
   type Queryable,
 } from './queries.js';
@@ -76,9 +81,21 @@ export interface AppDependencies {
   webDist?: string | null;
 }
 
-const STREAM_CHANNELS: readonly StreamChannel[] = ['volatility', 'alerts', 'investigations'];
+const STREAM_CHANNELS: readonly StreamChannel[] = [
+  'volatility',
+  'alerts',
+  'investigations',
+  'investigation-events',
+];
 
 const errorSchema = z.object({ error: z.string() }).strict();
+
+/**
+ * A run that has not written a `completed` event for this long is no longer
+ * shown as running. The window is generous enough for a slow model call and
+ * short enough that a crashed run does not stay on the list forever.
+ */
+const RUNNING_INVESTIGATION_STALE_MS = 10 * 60_000;
 
 function inputSchema(schema: z.ZodType): Record<string, unknown> {
   return z.toJSONSchema(schema, { target: 'draft-7', io: 'input' }) as Record<string, unknown>;
@@ -119,6 +136,19 @@ function safeEqual(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Reads the `Last-Event-ID` header the browser sends when it reconnects. A
+ * value that is not a number is ignored: the client then starts from the live
+ * feed and refetches the timeline.
+ */
+function parseLastEventId(header: string | string[] | undefined): number | null {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (!value) return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) return null;
+  return parsed;
 }
 
 /**
@@ -465,6 +495,46 @@ export async function buildApp(deps: AppDependencies) {
   );
 
   app.get(
+    '/api/investigations/running',
+    {
+      schema: {
+        tags: ['read'],
+        summary: 'The investigations that have started and have not finished',
+        response: { 200: outputSchema(runningInvestigationsResponseSchema) },
+      },
+    },
+    async () => {
+      const rows = await readRunningInvestigations(db, RUNNING_INVESTIGATION_STALE_MS);
+      return { rows };
+    },
+  );
+
+  app.get(
+    '/api/investigations/:id/events',
+    {
+      schema: {
+        tags: ['read'],
+        summary: 'The live progress events of one investigation',
+        params: inputSchema(investigationParamsSchema),
+        response: {
+          200: outputSchema(investigationEventsResponseSchema),
+          404: outputSchema(errorSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = investigationParamsSchema.parse(request.params);
+      const events = await readInvestigationEvents(db, id);
+      if (events.length === 0) {
+        // The run may predate the event store; the report may still exist.
+        const report = await readInvestigation(db, id);
+        if (!report) return reply.code(404).send({ error: 'not_found' });
+      }
+      return { investigationId: id, events };
+    },
+  );
+
+  app.get(
     '/api/thresholds',
     {
       schema: {
@@ -525,10 +595,12 @@ export async function buildApp(deps: AppDependencies) {
       });
 
       const id = randomUUID();
+      const lastEventId = parseLastEventId(request.headers['last-event-id']);
       const cleanup = stream.addClient({
         id,
         channels,
         symbols,
+        lastEventId,
         write: (chunk) => reply.raw.write(chunk),
         end: () => reply.raw.end(),
         closed: () => reply.raw.writableEnded || reply.raw.destroyed,
@@ -541,6 +613,22 @@ export async function buildApp(deps: AppDependencies) {
           symbols: symbols ? [...symbols] : null,
         })}\n\n`,
       );
+
+      // A client that reconnects with `Last-Event-ID` gets the events it
+      // missed, read from the same store the live frames come from.
+      if (lastEventId !== null && channels.has('investigation-events')) {
+        try {
+          const missed = await readInvestigationEventsAfter(db, lastEventId);
+          for (const { eventId, event } of missed) {
+            if (symbols && !symbols.has(event.symbol)) continue;
+            reply.raw.write(
+              `event: investigation-events\nid: ${eventId}\ndata: ${JSON.stringify(event)}\n\n`,
+            );
+          }
+        } catch {
+          // A missed event is not fatal: the client refetches the timeline.
+        }
+      }
 
       const close = () => {
         cleanup();

@@ -2,9 +2,11 @@ import {
   agentPlanSchema,
   agentTraceSchema,
   handoffSchema,
+  investigationEventSchema,
   investigationReportSchema,
   thresholdProposalSchema,
   type AlertEvent,
+  type InvestigationEventType,
   type InvestigationRequest,
   type Source,
   type Symbol,
@@ -473,6 +475,140 @@ export async function readInvestigations(
   };
 }
 
+export interface InvestigationEventRow {
+  event_id: number | string;
+  investigation_id: string;
+  seq: number | string;
+  event_type: InvestigationEventType;
+  node: string | null;
+  summary: string;
+  payload: Record<string, unknown>;
+  ts: Date | string;
+}
+
+/**
+ * Maps a stored progress event onto the public shape. The alert id, the asset
+ * and the stage travel in the payload, because they are the same for every
+ * event of one investigation and repeating them per row would be noise.
+ */
+export function mapInvestigationEvent(row: InvestigationEventRow) {
+  const payload = row.payload ?? {};
+  return investigationEventSchema.parse({
+    investigationId: row.investigation_id,
+    alertId: typeof payload.alertId === 'string' ? payload.alertId : row.investigation_id,
+    symbol: typeof payload.symbol === 'string' ? payload.symbol : 'BTCUSDT',
+    seq: num(row.seq),
+    type: row.event_type,
+    stage: typeof payload.stage === 'string' ? payload.stage : 'planned',
+    node: row.node,
+    summary: row.summary,
+    payload,
+    degraded: payload.degraded === true,
+    ts: toIso(row.ts),
+  });
+}
+
+/** The stored progress events of one investigation, oldest first. */
+export async function readInvestigationEvents(
+  db: Queryable,
+  investigationId: string,
+): Promise<ReturnType<typeof mapInvestigationEvent>[]> {
+  const result = await db.query<InvestigationEventRow>(
+    `SELECT event_id, investigation_id, seq, event_type, node, summary, payload, ts
+       FROM investigation_events
+      WHERE investigation_id = $1
+      ORDER BY seq ASC`,
+    [investigationId],
+  );
+  return result.rows.map(mapInvestigationEvent);
+}
+
+/**
+ * The events the SSE stream missed while a client was disconnected. The
+ * cursor is the global event id, so a reconnect resumes exactly where the
+ * client stopped.
+ */
+export async function readInvestigationEventsAfter(
+  db: Queryable,
+  afterEventId: number,
+  limit = 500,
+): Promise<Array<{ eventId: number; event: ReturnType<typeof mapInvestigationEvent> }>> {
+  const result = await db.query<InvestigationEventRow>(
+    `SELECT event_id, investigation_id, seq, event_type, node, summary, payload, ts
+       FROM investigation_events
+      WHERE event_id > $1
+      ORDER BY event_id ASC
+      LIMIT $2`,
+    [afterEventId, limit],
+  );
+  return result.rows.map((row) => ({
+    eventId: num(row.event_id),
+    event: mapInvestigationEvent(row),
+  }));
+}
+
+export interface RunningInvestigationRow {
+  investigation_id: string;
+  alert_id: string | null;
+  symbol: string | null;
+  started_at: Date | string;
+  stage: string | null;
+  summary: string | null;
+}
+
+/**
+ * The investigations that have started and have not finished. The list is
+ * derived from the stored events, so nothing is shown that the agents service
+ * did not actually record.
+ */
+export async function readRunningInvestigations(
+  db: Queryable,
+  staleAfterMs: number,
+): Promise<
+  Array<{
+    investigationId: string;
+    alertId: string;
+    symbol: Symbol;
+    startedAt: string;
+    stage: string;
+    summary: string;
+  }>
+> {
+  const result = await db.query<RunningInvestigationRow>(
+    `WITH latest AS (
+       SELECT DISTINCT ON (investigation_id)
+              investigation_id, seq, event_type, node, summary, payload, ts
+         FROM investigation_events
+        ORDER BY investigation_id, seq DESC
+     )
+     SELECT started.investigation_id,
+            started.payload->>'alertId' AS alert_id,
+            started.payload->>'symbol' AS symbol,
+            started.ts AS started_at,
+            latest.payload->>'stage' AS stage,
+            latest.summary AS summary
+       FROM investigation_events AS started
+       JOIN latest ON latest.investigation_id = started.investigation_id
+      WHERE started.seq = 0
+        AND latest.event_type NOT IN ('completed', 'failed')
+        AND started.payload->>'symbol' IS NOT NULL
+        AND latest.ts > now() - ($1::bigint * interval '1 millisecond')
+      ORDER BY started.ts DESC
+      LIMIT 50`,
+    [staleAfterMs],
+  );
+  return result.rows
+    .filter((row) => row.symbol !== null)
+    .map((row) => ({
+      investigationId: row.investigation_id,
+      alertId: row.alert_id ?? row.investigation_id,
+      symbol: row.symbol as Symbol,
+      startedAt: toIso(row.started_at),
+      stage: row.stage ?? 'planned',
+      summary: row.summary ?? 'The investigation is running.',
+    }));
+}
+
 export interface AgentPlanRow {
   plan_id: string;
   investigation_id: string;
@@ -484,7 +620,6 @@ export interface AgentPlanRow {
   rationale: string;
   policy_version: string;
 }
-
 export function mapAgentPlan(row: AgentPlanRow) {
   return agentPlanSchema.parse({
     planId: row.plan_id,

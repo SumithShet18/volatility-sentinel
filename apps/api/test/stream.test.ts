@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '@volsentry/config';
-import { createStreamHub, type SseClient } from '../src/stream.js';
+import { createStreamHub, type SseClient, type StreamChannel } from '../src/stream.js';
 
 function client(options: {
   id: string;
-  channels: Array<'volatility' | 'alerts' | 'investigations'>;
+  channels: StreamChannel[];
   symbols?: string[] | null;
   accept?: boolean;
 }): SseClient & { chunks: string[]; ended: boolean } {
@@ -15,6 +15,7 @@ function client(options: {
     channels: new Set(options.channels),
     symbols:
       options.symbols === undefined ? null : options.symbols ? new Set(options.symbols) : null,
+    lastEventId: null,
     chunks,
     get ended() {
       return state.ended;
@@ -44,8 +45,8 @@ describe('SSE hub', () => {
     hub.addClient(eth);
     hub.addClient(alerts);
 
-    hub.broadcast({ channel: 'volatility', symbol: 'BTCUSDT', data: { close: 1 } });
-    hub.broadcast({ channel: 'alerts', symbol: 'BTCUSDT', data: { alertId: 'x' } });
+    hub.broadcast({ channel: 'volatility', symbol: 'BTCUSDT', id: null, data: { close: 1 } });
+    hub.broadcast({ channel: 'alerts', symbol: 'BTCUSDT', id: null, data: { alertId: 'x' } });
 
     expect(btc.chunks).toHaveLength(1);
     expect(btc.chunks[0]).toContain('event: volatility');
@@ -57,11 +58,27 @@ describe('SSE hub', () => {
     expect(hub.stats().clients).toBe(2);
   });
 
+  it('writes the resume cursor on every frame that carries one', () => {
+    const hub = createStreamHub(loadConfig());
+    const events = client({ id: 'events', channels: ['investigation-events'] });
+    hub.addClient(events);
+
+    hub.broadcast({
+      channel: 'investigation-events',
+      symbol: 'BTCUSDT',
+      id: '42',
+      data: { investigationId: 'inv-1' },
+    });
+
+    expect(events.chunks[0]).toContain('id: 42');
+    expect(events.chunks[0]).toContain('event: investigation-events');
+  });
+
   it('counts events dropped by slow clients', () => {
     const hub = createStreamHub(loadConfig());
     hub.addClient(client({ id: 'slow', channels: ['volatility'], accept: false }));
 
-    hub.broadcast({ channel: 'volatility', symbol: 'BTCUSDT', data: { close: 1 } });
+    hub.broadcast({ channel: 'volatility', symbol: 'BTCUSDT', id: null, data: { close: 1 } });
 
     expect(hub.stats()).toMatchObject({ sent: 0, dropped: 1 });
   });

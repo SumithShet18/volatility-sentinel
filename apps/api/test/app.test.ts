@@ -96,6 +96,31 @@ const proposalRow = {
   decided_by: null,
 };
 
+const eventRow = {
+  event_id: 1,
+  investigation_id: 'inv-1',
+  seq: 0,
+  event_type: 'plan_created',
+  node: 'supervisor',
+  summary: 'The plan was written.',
+  payload: {
+    alertId: 'BTCUSDT-1',
+    symbol: 'BTCUSDT',
+    stage: 'planned',
+    degraded: false,
+  },
+  ts: now,
+};
+
+const runningRow = {
+  investigation_id: 'inv-1',
+  alert_id: 'BTCUSDT-1',
+  symbol: 'BTCUSDT',
+  started_at: now,
+  stage: 'specialist_started',
+  summary: 'Anomaly investigator started.',
+};
+
 function database(): Queryable {
   return {
     async query<T>(text: string, values?: readonly unknown[]) {
@@ -155,6 +180,13 @@ function database(): Queryable {
         };
       }
       if (text.includes('FROM threshold_proposals')) return { rows: [proposalRow] as T[] };
+      // The running list is a CTE over the stored events; it has to be
+      // answered before the plain event read.
+      if (text.includes('WITH latest AS')) return { rows: [runningRow] as T[] };
+      if (text.includes('FROM investigation_events')) {
+        if (values?.[0] === 'does-not-exist') return { rows: [] as T[] };
+        return { rows: [eventRow] as T[] };
+      }
       return { rows: [] as T[] };
     },
   };
@@ -263,6 +295,56 @@ describe('read API', () => {
       const thresholds = await server.inject({ method: 'GET', url: '/api/thresholds' });
       expect(thresholds.statusCode).toBe(200);
       expect(thresholds.json().proposals[0].id).toBe('p1');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('serves the progress events of one investigation', async () => {
+    const server = await app();
+    try {
+      const events = await server.inject({
+        method: 'GET',
+        url: '/api/investigations/inv-1/events',
+      });
+      expect(events.statusCode).toBe(200);
+      expect(events.json().investigationId).toBe('inv-1');
+      expect(events.json().events[0]).toMatchObject({
+        seq: 0,
+        type: 'plan_created',
+        node: 'supervisor',
+        summary: 'The plan was written.',
+        alertId: 'BTCUSDT-1',
+        symbol: 'BTCUSDT',
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('answers 404 when neither events nor a report exist', async () => {
+    const server = await app();
+    try {
+      const events = await server.inject({
+        method: 'GET',
+        url: '/api/investigations/does-not-exist/events',
+      });
+      expect(events.statusCode).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('lists the investigations that are still running', async () => {
+    const server = await app();
+    try {
+      const running = await server.inject({ method: 'GET', url: '/api/investigations/running' });
+      expect(running.statusCode).toBe(200);
+      expect(running.json().rows[0]).toMatchObject({
+        investigationId: 'inv-1',
+        symbol: 'BTCUSDT',
+        stage: 'specialist_started',
+      });
     } finally {
       await server.close();
     }
