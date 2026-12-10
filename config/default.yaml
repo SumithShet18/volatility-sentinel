@@ -45,6 +45,7 @@ kafka:
     volatility: crypto-volatility
     alerts: crypto-alerts
     investigations: crypto-investigations
+    investigationEvents: crypto-investigation-events
     dlqSuffix: .dlq
     replaySuffix: -replay
   consumerGroups:

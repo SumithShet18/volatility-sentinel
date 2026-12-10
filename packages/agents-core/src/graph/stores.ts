@@ -37,12 +37,16 @@ export class PostgresPlanStore implements PlanStore {
   constructor(private readonly db: Queryable) {}
 
   async save(plan: AgentPlan): Promise<void> {
+    // The table has two unique keys: `plan_id` and `(investigation_id,
+    // revision)`. A redelivered alert replans the same investigation with a
+    // fresh `plan_id`, so the conflict target has to cover both. Without
+    // this the second attempt fails with a duplicate-key error.
     await this.db.query(
       `INSERT INTO agent_plans
          (plan_id, investigation_id, created_at, revision, selected_by,
           goals, specialists, rationale, policy_version)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)
-       ON CONFLICT (plan_id) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [
         plan.planId,
         plan.investigationId,

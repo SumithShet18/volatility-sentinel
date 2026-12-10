@@ -38,7 +38,10 @@ describe('topic names', () => {
     expect(byName.get('crypto-ticks')?.retentionMs).toBe(24 * 3_600_000);
     expect(byName.get('crypto-klines-1m-replay')?.retentionMs).toBe(24 * 3_600_000);
     expect(byName.get('crypto-volatility.dlq')?.retentionMs).toBe(7 * 24 * 3_600_000);
-    expect(plan).toHaveLength(20);
+    expect(byName.get('crypto-investigation-events')?.partitions).toBe(1);
+    expect(byName.get('crypto-investigation-events')?.retentionMs).toBe(-1);
+    // Five topic roles, each with a live topic, a replay topic and two DLQs.
+    expect(plan).toHaveLength(24);
   });
 });
 

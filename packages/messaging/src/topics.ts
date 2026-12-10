@@ -1,6 +1,7 @@
 import type { AppConfig } from '@volsentry/config';
 
-export type TopicRole = 'ticks' | 'klines' | 'volatility' | 'alerts' | 'investigations';
+export type TopicRole =
+  'ticks' | 'klines' | 'volatility' | 'alerts' | 'investigations' | 'investigationEvents';
 
 export interface TopicNames {
   ticks: string;
@@ -8,6 +9,7 @@ export interface TopicNames {
   volatility: string;
   alerts: string;
   investigations: string;
+  investigationEvents: string;
 }
 
 const ROLE_KEYS: readonly TopicRole[] = [
@@ -16,6 +18,7 @@ const ROLE_KEYS: readonly TopicRole[] = [
   'volatility',
   'alerts',
   'investigations',
+  'investigationEvents',
 ];
 
 /** Returns the live topic name for a role. */
@@ -42,6 +45,7 @@ export function topicNames(config: AppConfig, replay: boolean): TopicNames {
     volatility: resolve('volatility'),
     alerts: resolve('alerts'),
     investigations: resolve('investigations'),
+    investigationEvents: resolve('investigationEvents'),
   };
 }
 
@@ -71,6 +75,7 @@ const PARTITIONS: Record<TopicRole, number> = {
   volatility: 3,
   alerts: 1,
   investigations: 1,
+  investigationEvents: 1,
 };
 
 const RETENTION_MS: Record<TopicRole, number> = {
@@ -79,6 +84,7 @@ const RETENTION_MS: Record<TopicRole, number> = {
   volatility: 7 * DAY_MS,
   alerts: -1,
   investigations: -1,
+  investigationEvents: -1,
 };
 
 /**

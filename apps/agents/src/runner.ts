@@ -2,6 +2,7 @@ import {
   AgentRunner,
   InvestigationBudget,
   PostgresHandoffStore,
+  PostgresInvestigationEventStore,
   PostgresInvestigationStore,
   PostgresNewsCache,
   PostgresNewsCreditLedger,
@@ -27,6 +28,7 @@ import {
 } from '@volsentry/agents-core';
 import { configVersion, type AppConfig } from '@volsentry/config';
 import type { InvestigationReport, Source } from '@volsentry/schemas';
+import type { InvestigationEventInput, StoredInvestigationEvent } from '@volsentry/agents-core';
 import type { AgentsMetrics } from './metrics.js';
 import { readRoutingSignals } from './signals.js';
 
@@ -47,6 +49,8 @@ export interface AgentsRunnerOptions {
   /** SELECT-only connection handed to agent tools. */
   toolDb: Queryable;
   store?: InvestigationStore;
+  /** Called for every live progress event, after it has been stored. */
+  publishEvent?: (event: StoredInvestigationEvent) => Promise<void>;
   publish: (report: InvestigationReport) => Promise<void>;
   notify: (report: InvestigationReport) => Promise<void>;
   metrics?: AgentsMetrics;
@@ -80,6 +84,7 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
   const clock = options.clock ?? Date.now;
   const now = options.now ?? (() => new Date(clock()));
   const store = options.store ?? new PostgresInvestigationStore(options.db);
+  const events = new PostgresInvestigationEventStore(options.db);
   const providers = options.providers ?? createProviderAdapters(config.agents);
 
   return {
@@ -148,6 +153,16 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
       const riskAssessor = createAgentRiskAssessorRunner(agentOptions);
       const reporter = createAgentReporterRunner(agentOptions);
 
+      /**
+       * Stores one progress event and hands it to the stream publisher. The
+       * store comes first, so the database holds the event even when the
+       * broker is briefly unavailable.
+       */
+      const emitEvent = async (event: InvestigationEventInput): Promise<void> => {
+        const stored = await events.append(event);
+        if (options.publishEvent) await options.publishEvent(stored);
+      };
+
       const graph = buildInvestigationGraph(
         {
           specialist,
@@ -166,6 +181,7 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
           },
           guardrails: config.agents.guardrails,
           policyVersion,
+          events: { emit: emitEvent },
           now,
           ...(options.newId === undefined ? {} : { newId: options.newId }),
         },
@@ -197,11 +213,40 @@ export function createInvestigationRunner(options: AgentsRunnerOptions): Investi
         options.metrics?.llmTokens.inc(report.usage.tokens);
         options.metrics?.llmCostUsd.inc(report.usage.costUsd);
 
+        await emitEvent({
+          investigationId,
+          alertId: alert.alertId,
+          symbol: alert.symbol,
+          type: 'completed',
+          stage: status === 'degraded' ? 'degraded' : 'completed',
+          node: null,
+          summary: `The investigation finished with risk ${report.risk.level} (${report.risk.score}/100).`,
+          degraded: status === 'degraded',
+          payload: {
+            riskLevel: report.risk.level,
+            riskScore: report.risk.score,
+            degradedFlags: report.degradedFlags,
+          },
+          ts: now().toISOString(),
+        });
+
         await options.publish(report);
         await options.notify(report);
         return report;
       } catch (error) {
         options.metrics?.investigations.inc({ status: 'failed', trigger });
+        await emitEvent({
+          investigationId,
+          alertId: alert.alertId,
+          symbol: alert.symbol,
+          type: 'failed',
+          stage: 'failed',
+          node: null,
+          summary: `The investigation failed: ${error instanceof Error ? error.message : String(error)}`,
+          degraded: true,
+          payload: { error: error instanceof Error ? error.message : String(error) },
+          ts: now().toISOString(),
+        }).catch(() => undefined);
         throw error;
       }
     },

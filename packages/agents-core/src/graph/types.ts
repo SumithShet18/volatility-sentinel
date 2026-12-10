@@ -12,6 +12,7 @@ import type {
   Tier,
 } from '@volsentry/schemas';
 import type { InvocationStep } from '../provider.js';
+import type { InvestigationEventSink } from '../events.js';
 import type { RiskScoringContext, RiskScoringResult } from '../tools/risk.js';
 import type { TokenTotals } from '../traces.js';
 import type { ToolExecution } from '../tools/types.js';
@@ -206,6 +207,11 @@ export interface InvestigationGraphDeps {
   riskAdjuster?: RiskAdjuster;
   /** Stamped on every plan so a policy change is visible in stored evidence. */
   policyVersion: string;
+  /**
+   * Optional sink for live progress events. When it is absent the graph runs
+   * exactly as before; the events are an addition, never a requirement.
+   */
+  events?: InvestigationEventSink;
   now?: () => Date;
   newId?: () => string;
   /** A "not significant" anomaly at or above this confidence short-circuits. */

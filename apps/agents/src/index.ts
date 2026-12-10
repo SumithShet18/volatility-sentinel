@@ -63,6 +63,19 @@ const runner = createInvestigationRunner({
   config,
   db: pool,
   toolDb,
+  publishEvent: async (event) => {
+    await kafka.producer.send({
+      topic: names.investigationEvents,
+      messages: [
+        {
+          key: event.investigationId,
+          // The envelope carries the global event id so the API can use it as
+          // the SSE resume cursor.
+          value: JSON.stringify({ eventId: event.eventId, event }),
+        },
+      ],
+    });
+  },
   publish: async (report) => {
     await kafka.producer.send({
       topic: names.investigations,

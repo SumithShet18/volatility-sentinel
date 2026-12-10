@@ -9,6 +9,8 @@ import {
   type Analogue,
   type Finding,
   type Handoff,
+  type InvestigationEventType,
+  type InvestigationStage,
   type RiskAssessment,
   type TraceEntry,
 } from '@volsentry/schemas';
@@ -27,7 +29,7 @@ import {
   validateRiskAdjustment,
 } from '../guardrails.js';
 import { scoreRisk } from '../tools/risk.js';
-import { AGENT_ORDER, buildPlan, selectRoute, shortCircuitRoute } from './routing.js';
+import { AGENT_LABEL, AGENT_ORDER, buildPlan, selectRoute, shortCircuitRoute } from './routing.js';
 import { InvestigationState, type InvestigationStateType, type ReportDraft } from './state.js';
 import type {
   AlertSignal,
@@ -215,6 +217,41 @@ export function buildInvestigationGraph(
   const shortCircuitConfidence = deps.shortCircuitConfidence ?? 0.75;
   const conflictConfidence = deps.conflictConfidence ?? 0.6;
 
+  /**
+   * Emits one live progress event. The event is an addition to the run: if
+   * the sink fails, the investigation still completes and still stores its
+   * report, because the progress feed is not part of the evidence.
+   */
+  async function emit(
+    state: State,
+    event: {
+      type: InvestigationEventType;
+      stage: InvestigationStage;
+      node: string | null;
+      summary: string;
+      degraded?: boolean;
+      payload?: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    if (deps.events === undefined) return;
+    try {
+      await deps.events.emit({
+        investigationId: investigationIdOf(state),
+        alertId: state.alert.alertId,
+        symbol: state.alert.symbol,
+        type: event.type,
+        stage: event.stage,
+        node: event.node,
+        summary: event.summary,
+        degraded: event.degraded ?? false,
+        ...(event.payload === undefined ? {} : { payload: event.payload }),
+        ts: now().toISOString(),
+      });
+    } catch {
+      // A progress event that cannot be stored must not fail the run.
+    }
+  }
+
   async function runSpecialist(
     state: State,
     agent: AgentId,
@@ -223,6 +260,13 @@ export function buildInvestigationGraph(
     const started = now().getTime();
     let outcome: SpecialistOutcome;
     let failure: string | undefined;
+    await emit(state, {
+      type: 'node_started',
+      stage: 'specialist_started',
+      node: agent,
+      summary: `${AGENT_LABEL[agent]} started.`,
+      payload: { agent },
+    });
     try {
       outcome = await deps.specialist({
         agent,
@@ -311,6 +355,15 @@ export function buildInvestigationGraph(
     });
     const analogues = analoguesFromExecutions(executions);
 
+    await emit(state, {
+      type: 'node_finished',
+      stage: 'specialist_completed',
+      node: agent,
+      summary: `${AGENT_LABEL[agent]} finished (${status}).`,
+      degraded: status === 'degraded' || status === 'failed',
+      payload: { agent, status, durationMs, toolCalls: trace.toolCalls.length },
+    });
+
     const update: Update = {
       findings: [finding],
       executed: [agent],
@@ -336,9 +389,31 @@ export function buildInvestigationGraph(
         ...(update.degradedFlags ?? []),
         ...handoff.rejected.map((entry) => entry.flag),
       ];
+      for (const entry of handoff.rejected) {
+        await emit(state, {
+          type: 'handoff',
+          stage: 'specialist_completed',
+          node: agent,
+          degraded: true,
+          summary: `${AGENT_LABEL[agent]} asked for help that the rules do not allow: ${entry.flag}.`,
+          payload: { agent, status: 'rejected', flag: entry.flag },
+        });
+      }
     }
     if (handoff.accepted) {
       update.pendingHandoff = handoff.accepted.request;
+      await emit(state, {
+        type: 'handoff',
+        stage: 'specialist_started',
+        node: agent,
+        summary: `${AGENT_LABEL[agent]} asked ${AGENT_LABEL[handoff.accepted.request.toAgent]} for help.`,
+        payload: {
+          agent,
+          toAgent: handoff.accepted.request.toAgent,
+          status: 'accepted',
+          reason: handoff.accepted.request.reason,
+        },
+      });
       if (state.route) {
         update.route = {
           ...state.route,
@@ -556,6 +631,22 @@ export function buildInvestigationGraph(
     // The plan is persisted before any specialist can run.
     await deps.plans.save(plan);
 
+    await emit(state, {
+      type: 'plan_created',
+      stage: 'planned',
+      node: 'supervisor',
+      degraded: degradedFlags.length > 0,
+      summary: `The plan was written: ${route.selected.map((agent) => AGENT_LABEL[agent]).join(', ')}.`,
+      payload: {
+        route: route.selected,
+        mandatory: route.mandatory,
+        llmAdditions: route.llmAdditions,
+        selectedBy,
+        rationale,
+        degradedFlags,
+      },
+    });
+
     return {
       plan,
       route,
@@ -580,6 +671,13 @@ export function buildInvestigationGraph(
       investigationId: investigationIdOf(state),
     });
     await deps.plans.save(plan);
+    await emit(state, {
+      type: 'route_decision',
+      stage: 'planned',
+      node: 'supervisor',
+      summary: 'The investigation ended early, so the other specialists were not needed.',
+      payload: { route: route.selected, rationale: plan.rationale },
+    });
     return { route, plan };
   };
 
@@ -631,6 +729,13 @@ export function buildInvestigationGraph(
       'completed',
     );
     await deps.handoffs.save(handoff);
+    await emit(state, {
+      type: 'route_decision',
+      stage: 'recheck',
+      node: target,
+      summary: `${AGENT_LABEL[target]} was asked to reconcile a disagreement.`,
+      payload: { agent: target, reason: handoff.reason },
+    });
     return {
       ...update,
       recheckTarget: null,
@@ -773,6 +878,20 @@ export function buildInvestigationGraph(
     }
 
     const assessment: RiskAssessment = buildRiskAssessment(scored, adjustment, justification);
+    await emit(state, {
+      type: 'node_finished',
+      stage: 'risk_assessed',
+      node: 'risk_assessor',
+      degraded: flags.length > 0,
+      summary: `The risk assessor scored the move ${assessment.level} (${assessment.score}/100).`,
+      payload: {
+        agent: 'risk_assessor',
+        level: assessment.level,
+        score: assessment.score,
+        adjustment,
+        flags,
+      },
+    });
     return {
       risk: assessment,
       ...(flags.length > 0 ? { degradedFlags: flags } : {}),
@@ -870,6 +989,14 @@ export function buildInvestigationGraph(
       },
       sources: state.sources,
     };
+    await emit(state, {
+      type: 'node_finished',
+      stage: 'reporting',
+      node: 'reporter',
+      degraded: flags.length > 0,
+      summary: `The reporter wrote the draft: ${headline}`,
+      payload: { agent: 'reporter', groundednessScore: score, flags },
+    });
     return {
       draft,
       status: flags.length > 0 || state.degradedFlags.length > 0 ? 'degraded' : 'completed',

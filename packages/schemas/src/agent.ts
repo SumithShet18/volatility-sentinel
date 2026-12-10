@@ -224,41 +224,58 @@ export const agentTraceSchema = z
 
 export type AgentTrace = z.infer<typeof agentTraceSchema>;
 
+/** The kinds of progress event an investigation can emit. */
+export const investigationEventTypeSchema = z.enum([
+  'plan_created',
+  'node_started',
+  'node_finished',
+  'tool_called',
+  'handoff',
+  'route_decision',
+  'verifier_result',
+  'completed',
+  'failed',
+]);
+export type InvestigationEventType = z.infer<typeof investigationEventTypeSchema>;
+
 export const investigationStageSchema = z.enum([
-  'queued',
   'planned',
   'specialist_started',
   'specialist_completed',
   'recheck',
   'risk_assessed',
   'reporting',
-  'verifying',
   'persisted',
-  'publishing',
-  'awaiting_approval',
   'completed',
   'degraded',
   'failed',
 ]);
 export type InvestigationStage = z.infer<typeof investigationStageSchema>;
 
-/** Progress event published while an investigation is running. */
-export const investigationProgressSchema = z
+/**
+ * One live progress event. The payload carries no secret and no raw prompt:
+ * it is a short, human-readable summary of what the graph just did.
+ *
+ * `seq` orders the events of one investigation. `eventId` is the global
+ * database identity and is what the SSE stream uses as its resume cursor.
+ */
+export const investigationEventSchema = z
   .object({
     investigationId: z.string().min(1),
     alertId: z.string().min(1),
     symbol: symbolSchema,
+    seq: z.number().int().min(0),
+    type: investigationEventTypeSchema,
     stage: investigationStageSchema,
-    agent: agentIdSchema.nullable(),
-    message: z.string().min(1),
-    at: isoTimestampSchema,
-    planId: z.string().min(1).nullable(),
-    route: z.array(agentIdSchema).nullable(),
+    node: z.string().min(1).nullable(),
+    summary: z.string().min(1),
+    payload: z.record(z.string(), z.unknown()),
     degraded: z.boolean(),
+    ts: isoTimestampSchema,
   })
   .strict();
 
-export type InvestigationProgress = z.infer<typeof investigationProgressSchema>;
+export type InvestigationEvent = z.infer<typeof investigationEventSchema>;
 
 /** A manual investigation request accepted from the admin API. */
 export const investigationRequestSchema = z

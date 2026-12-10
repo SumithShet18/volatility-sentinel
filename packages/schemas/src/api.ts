@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { agentPlanSchema, agentTraceSchema, handoffSchema } from './agent.js';
+import {
+  agentPlanSchema,
+  agentTraceSchema,
+  handoffSchema,
+  investigationEventSchema,
+} from './agent.js';
 import { alertTypeSchema } from './alert.js';
 import { isoTimestampSchema, sourceSchema, symbolSchema, tierSchema } from './common.js';
 import { investigationReportSchema, riskLevelSchema } from './investigation.js';
@@ -345,34 +350,6 @@ export type PipelineResponse = z.infer<typeof pipelineResponseSchema>;
  * One live agent progress event. The payload carries no secret and no raw
  * prompt; it is a short, human-readable summary of what the graph just did.
  */
-export const investigationEventTypeSchema = z.enum([
-  'plan_created',
-  'node_started',
-  'node_finished',
-  'tool_called',
-  'handoff',
-  'route_decision',
-  'verifier_result',
-  'completed',
-  'failed',
-]);
-
-export type InvestigationEventType = z.infer<typeof investigationEventTypeSchema>;
-
-export const investigationEventSchema = z
-  .object({
-    investigationId: z.string().min(1),
-    seq: z.number().int().min(0),
-    type: investigationEventTypeSchema,
-    node: z.string().min(1).nullable(),
-    summary: z.string().min(1),
-    payload: z.record(z.string(), z.unknown()),
-    ts: isoTimestampSchema,
-  })
-  .strict();
-
-export type InvestigationEvent = z.infer<typeof investigationEventSchema>;
-
 export const investigationEventsResponseSchema = z
   .object({
     investigationId: z.string().min(1),

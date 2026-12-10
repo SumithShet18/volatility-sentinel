@@ -32,6 +32,8 @@ const topicSchema = z.object({
   volatility: z.string().min(1),
   alerts: z.string().min(1),
   investigations: z.string().min(1),
+  /** Live progress events for one investigation run. */
+  investigationEvents: z.string().min(1),
   dlqSuffix: z.string().min(1),
   replaySuffix: z.string().min(1),
 });

@@ -3,7 +3,7 @@ import {
   agentPlanSchema,
   agentTraceSchema,
   handoffSchema,
-  investigationProgressSchema,
+  investigationEventSchema,
   investigationReportSchema,
   investigationRequestSchema,
   llmUsageSchema,
@@ -157,17 +157,18 @@ describe('agent trace schema', () => {
 describe('progress, request and usage schemas', () => {
   it('accepts a progress event', () => {
     expect(
-      investigationProgressSchema.safeParse({
+      investigationEventSchema.safeParse({
         investigationId: 'inv-1',
         alertId: 'alert-1',
         symbol: 'BTCUSDT',
+        seq: 0,
+        type: 'plan_created',
         stage: 'planned',
-        agent: 'supervisor',
-        message: 'Plan stored before specialists run.',
-        at: ts,
-        planId: 'plan-1',
-        route: ['anomaly_investigator', 'risk_assessor', 'reporter'],
+        node: 'supervisor',
+        summary: 'Plan stored before specialists run.',
+        payload: { route: ['anomaly_investigator', 'risk_assessor', 'reporter'] },
         degraded: false,
+        ts,
       }).success,
     ).toBe(true);
   });

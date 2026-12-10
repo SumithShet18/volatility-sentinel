@@ -19,6 +19,18 @@ export const AGENT_ORDER: AgentId[] = [
 
 export const MANDATORY_AGENTS: AgentId[] = ['anomaly_investigator', 'risk_assessor', 'reporter'];
 
+/** Plain-language names, used in the stored plan and in the live event feed. */
+export const AGENT_LABEL: Record<AgentId, string> = {
+  supervisor: 'Supervisor',
+  anomaly_investigator: 'Anomaly investigator',
+  market_analyst: 'Market analyst',
+  historical_analogue: 'History specialist',
+  news_intelligence: 'News specialist',
+  risk_assessor: 'Risk assessor',
+  reporter: 'Reporter',
+  verifier: 'Verifier',
+};
+
 function ordered(agents: Iterable<AgentId>): AgentId[] {
   const set = new Set(agents);
   return AGENT_ORDER.filter((agent) => set.has(agent));
