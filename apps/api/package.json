@@ -12,7 +12,7 @@
     "@fastify/cors": "^11.1.0",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^11.0.0",
-    "@fastify/swagger": "^9.5.2",
+    "@fastify/swagger": "^9.9.6",
     "@volsentry/config": "0.1.0",
     "@volsentry/messaging": "0.1.0",
     "@volsentry/schemas": "0.1.0",
