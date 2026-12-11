@@ -15,6 +15,7 @@ import {
   type TraceEntry,
 } from '@volsentry/schemas';
 import type { InvocationStep } from '../provider.js';
+import { plainUtcTime } from '../time.js';
 import { buildAgentTrace, type TokenTotals } from '../traces.js';
 import type { ToolExecution } from '../tools/types.js';
 import {
@@ -912,7 +913,10 @@ export function buildInvestigationGraph(
     const agents = new Set(state.findings.map((finding) => finding.agent));
     let checked = state.groundednessChecked;
     let ungrounded = [...state.ungroundedNumbers];
-    let headline = `${state.alert.symbol} ${state.alert.tier} volatility at ${state.alert.ts}`;
+    // The headline is read by a person, so the time is written in words.
+    let headline = `${state.alert.symbol} ${state.alert.tier} volatility at ${plainUtcTime(
+      state.alert.ts,
+    )}`;
     let executiveSummary =
       `${agents.size} specialist${agents.size === 1 ? '' : 's'} reviewed the move; ` +
       `deterministic risk ${state.risk.level} (${state.risk.score}/100).`;

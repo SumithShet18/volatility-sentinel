@@ -4,6 +4,7 @@ export * from './provider.js';
 export * from './usage.js';
 export * from './persistence.js';
 export * from './events.js';
+export * from './time.js';
 export * from './traces.js';
 export * from './news/index.js';
 export * from './tools/index.js';
