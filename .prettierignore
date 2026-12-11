@@ -4,3 +4,5 @@ coverage
 data
 package-lock.json
 *.md
+# Generated evidence from Lighthouse; keep it byte-for-byte as produced.
+docs/lighthouse-overview.json

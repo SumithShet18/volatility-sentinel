@@ -22,6 +22,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test",
+    "check:content": "tsx scripts/check-content.ts",
+    "report:bundles": "tsx scripts/report-bundles.ts",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
@@ -43,12 +46,13 @@
     "dev:api": "npm run dev -w @volsentry/api",
     "dev:web": "npm run dev -w @volsentry/web",
     "build:web": "npm run build -w @volsentry/web",
+    "start": "node scripts/start-services.mjs",
     "start:api": "npm run start -w @volsentry/api",
     "start:producer": "npm run start -w @volsentry/producer",
     "start:processor": "npm run start -w @volsentry/processor",
     "start:sink": "npm run start -w @volsentry/sink",
     "start:agents": "npm run start -w @volsentry/agents",
-    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test:coverage"
+    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run check:content && npm run test:coverage"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

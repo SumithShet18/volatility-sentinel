@@ -20,6 +20,10 @@ data/
 eval/results/raw/
 *.log
 
+# Playwright artefacts (screenshots under docs/ are committed)
+test-results/
+playwright-report/
+
 # Python
 __pycache__/
 *.py[cod]

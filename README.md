@@ -105,12 +105,19 @@ curl -X POST http://localhost:3001/api/admin/investigations \
 
 ### API and dashboard
 
-Build the dashboard once, then start the API. The API serves `apps/web/dist`, the OpenAPI document and the SSE stream:
+The web app is served by the API, so one command starts the whole stack:
 
 ```bash
-npm run build:web
-npm run dev:api          # http://localhost:3001
+npm start               # build the web app, then start producer, processor, sink, agents and API
+# open http://localhost:3001
 ```
+
+`npm start -- --no-build` skips the rebuild. The app has six plain-URL pages:
+Overview, Investigations (and the Case File at `/investigations/:id`), Live
+Market, Replay Lab and Evidence (both hidden until the backend features exist),
+and How it works. Screenshots of every page in both themes are in
+[`docs/screenshots`](docs/screenshots); the usability protocol and its current
+status are in [`docs/usability-notes.md`](docs/usability-notes.md).
 
 For dashboard development with hot reload, run `npm run dev:web` in another terminal; Vite proxies `/api`, `/healthz` and `/openapi.json` to port 3001.
 

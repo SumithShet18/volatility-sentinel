@@ -404,6 +404,60 @@ Rule: if a requirement is ambiguous, record the question, the assumption and the
 - **Rationale:** "Watch it" is a promise the investigations list makes; the route has to honour it.
 - **Impact:** `apps/web/src/pages/CaseFilePage.tsx`.
 
+### A46 - `npm start` launches the app stack, not Docker Compose
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** The plan says the normal start command must run the agents service too, while the repository has no images for the app services.
+- **Assumption:** `npm start` runs `scripts/start-services.mjs`: it builds the web app and starts producer, processor, sink, agents and API on the documented ports. Docker Compose keeps only Kafka and TimescaleDB. The API serves the built web app on 3001, so a production-like run is one origin.
+- **Rationale:** A Compose profile for services without images would need a Dockerfile per service and a build step the repository does not have. The script keeps one command and one origin without pretending the images exist.
+- **Impact:** `scripts/start-services.mjs`; `package.json`.
+
+### A47 - The end-to-end suite runs without paid providers
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** Playwright journeys must not spend money or need provider keys.
+- **Assumption:** The e2e stack runs with `GEMINI_API_KEY` and `OPENROUTER_API_KEY` empty (the agents service then uses its rule-based stub) and `NEWS_PROVIDER=cassette`. The suite is documented in the spec headers; it is not part of the `ci` script because CI has no Kafka or TimescaleDB. The API rate limit is raised for the run with `API_RATE_LIMIT_MAX`, because a polling page legitimately makes more than the public default of 120 requests per minute.
+- **Rationale:** The journeys exercise the real routes, database and SSE code; only the model and news provider are swapped for free, deterministic implementations.
+- **Impact:** `apps/web/e2e/*.spec.ts`; `playwright.config.ts`; `packages/config/src/index.ts`.
+
+### A48 - The content check reads headings and title/heading props
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** The plan bans detector jargon from headings outside How it works and the "What is this?" popovers.
+- **Assumption:** `scripts/check-content.ts` scans `apps/web/src/**/*.tsx` for `<h1>`-`<h6>` text and `title`/`heading` props, and exempts `HowItWorksPage.tsx`, `glossary.ts` and `WhatIsThis.tsx`. Banned terms are `z-score`, `EWMA`, `Parkinson` and `Kafka`, matched case-insensitively as whole words.
+- **Rationale:** Those three files are exactly where the plan allows the technical explanation. Scanning rendered source keeps the check a build gate instead of a browser test.
+- **Impact:** `scripts/check-content.ts`; `package.json` (`ci`).
+
+### A49 - Screenshots are named by page, theme and device
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** Both Playwright projects write the same pages, so a shared file name would let the mobile shot overwrite the desktop one.
+- **Assumption:** `apps/web/e2e/screenshots.spec.ts` writes `docs/screenshots/<page>-<theme>-<device>.png`. The case-file shot uses the newest finished investigation from the API, so the image is real data and never a fixture.
+- **Rationale:** The plan asks for every page in light/dark and desktop/mobile; distinct names keep all four variants.
+- **Impact:** `apps/web/e2e/screenshots.spec.ts`; `docs/screenshots/`.
+
+### A50 - Old headlines are humanised at render time
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** Reports written before the plain-time rule contain an ISO timestamp inside the stored headline (for example `... at 2026-12-10T13:49:59.999Z`). The headline is stored evidence, so it is not rewritten.
+- **Assumption:** New headlines are generated with `plainUtcTime` ("13:49 UTC on 10 December 2026") and the reporter prompt asks for plain dates. The web app runs `humanizeTimestamps` when it displays a stored headline, so old rows read the same way without changing the stored report. The only exemption is the raw report in Technical details.
+- **Rationale:** The page copy should be readable, but the stored report must stay byte-for-byte what the agent produced.
+- **Impact:** `packages/agents-core/src/time.ts`; `apps/web/src/lib/format.ts`; `apps/web/src/pages/*`.
+
+### A51 - The operator journey is desktop-only
+
+- **Date:** 2026-12-11
+- **Status:** Locked for W6
+- **Question:** On a phone the header hides the Operator button behind the menu, so the same script would take a different path.
+- **Assumption:** The approval journey runs once on the desktop project. The operator controls themselves are still reachable on mobile through the menu, but the journey does not test the menu twice.
+- **Rationale:** One deterministic path through the approval workflow is enough to prove it; the responsive pass covers the menu separately.
+- **Impact:** `apps/web/e2e/journeys.spec.ts`.
+
 ## Open questions
 
 | ID | Question | Needed by | Owner |
