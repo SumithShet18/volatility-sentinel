@@ -441,6 +441,8 @@ export function applyEnvOverrides(raw: unknown, env: NodeJS.ProcessEnv = process
   setFromEnv(root, env, 'APP_VERSION', ['app', 'version']);
   setFromEnv(root, env, 'API_PORT', ['api', 'port'], parseNumber);
   setFromEnv(root, env, 'CORS_ORIGINS', ['api', 'corsOrigins'], parseCsv);
+  setFromEnv(root, env, 'API_RATE_LIMIT_MAX', ['api', 'rateLimit', 'max'], parseNumber);
+  setFromEnv(root, env, 'API_RATE_LIMIT_WINDOW_MS', ['api', 'rateLimit', 'windowMs'], parseNumber);
   setFromEnv(root, env, 'ADMIN_API_TOKEN', ['api', 'adminToken']);
   setFromEnv(root, env, 'SERVICE_HEALTH_HOST', ['services', 'host']);
   setFromEnv(root, env, 'PRODUCER_PORT', ['services', 'producerPort'], parseNumber);

@@ -53,6 +53,8 @@ describe('configuration', () => {
       AGENTS_PORT: '4105',
       REPLAY_MODE: 'true',
       CORS_ORIGINS: 'https://one.example, https://two.example',
+      API_RATE_LIMIT_MAX: '5000',
+      API_RATE_LIMIT_WINDOW_MS: '30000',
       ADMIN_API_TOKEN: '0123456789abcdef',
       KAFKA_BROKERS: 'kafka-1:9092, ,kafka-2:9092',
       KAFKA_CLIENT_ID: 'test-client',
@@ -113,6 +115,7 @@ describe('configuration', () => {
     });
     expect(config.api.port).toBe(4000);
     expect(config.api.corsOrigins).toEqual(['https://one.example', 'https://two.example']);
+    expect(config.api.rateLimit).toEqual({ max: 5000, windowMs: 30000 });
     expect(config.api.adminToken).toBe('0123456789abcdef');
     expect(config.services).toEqual({
       host: 'services.internal',
