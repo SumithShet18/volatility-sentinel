@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NoObjectGeneratedError, type ToolSet } from 'ai';
+import { NoObjectGeneratedError, NoOutputGeneratedError, type ToolSet } from 'ai';
 import {
   agentIdSchema,
   containsTradingAdvice,
@@ -9,7 +9,7 @@ import {
   type Finding,
   type Source,
 } from '@volsentry/schemas';
-import { StructuredOutputError } from '../errors.js';
+import { AllProvidersFailedError, StructuredOutputError } from '../errors.js';
 import { newsSourcesFromInvocations, quoteUntrusted } from '../guardrails.js';
 import type { AgentCompletion, AgentRequest, AgentRunner, InvocationStep } from '../provider.js';
 import { createAiTools, toolsForAgent } from '../tools/index.js';
@@ -74,7 +74,7 @@ const DEFAULT_INSTRUCTIONS: Record<string, string> = {
   risk_assessor:
     'You are the risk assessor. Recompute the deterministic score with risk_score, inspect the active threshold config, and adjust the score only when the evidence justifies it. The adjustment must stay within the configured bound and carry a written justification.',
   reporter:
-    'You are the reporter. Write a short headline and executive summary that use only the supplied findings, analogues and sources. Do not add a number that is not in the supplied data and do not give trading advice.',
+    'You are the reporter. Write a short headline and executive summary that use only the supplied findings, analogues and sources. Do not add a number that is not in the supplied data and do not give trading advice. Write every date and time in plain words, for example "13:49 UTC on 10 December 2026", never as an ISO timestamp.',
 };
 
 function buildPrompt(request: SpecialistRequest): string {
@@ -286,23 +286,44 @@ interface StructuredCall<T> {
   maxSteps?: number;
 }
 
+/** True when every provider failed only because no final message was produced. */
+function isNoOutputFailure(error: unknown): boolean {
+  if (NoOutputGeneratedError.isInstance(error)) return true;
+  if (error instanceof AllProvidersFailedError) {
+    return error.failures.some((failure) => /no output generated/i.test(failure.error));
+  }
+  return false;
+}
+
 /** One schema retry, shared by the Supervisor, Risk Assessor and Reporter. */
 async function runStructured<T>(
   runner: AgentRunner | SpecialistModelRunner,
   request: StructuredCall<T>,
 ): Promise<AgentCompletion<T>> {
   let lastFailure = 'structured output did not match the required schema';
+  let toolsUnavailable = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const prompt =
-      attempt === 0
-        ? request.prompt
-        : `${request.prompt}\n\nYour previous answer failed validation: ${lastFailure}. Return only a valid JSON object matching the requested schema.`;
+    const suffix = toolsUnavailable
+      ? 'Tools are unavailable for this retry. Answer from the context above and return only the JSON object now.'
+      : `Your previous answer failed validation: ${lastFailure}. Return only a valid JSON object matching the requested schema.`;
+    const prompt = attempt === 0 ? request.prompt : `${request.prompt}\n\n${suffix}`;
     try {
-      const candidate = await runner.run({ ...request, prompt });
+      const candidate = await runner.run({
+        ...request,
+        prompt,
+        ...(toolsUnavailable ? { tools: undefined, maxSteps: undefined } : {}),
+      });
       const parsed = request.schema.safeParse(candidate.output);
       if (parsed.success) return { ...candidate, output: parsed.data };
       lastFailure = validationIssues(parsed.error);
     } catch (error) {
+      // A tool loop that runs out of steps ends without a final message. The
+      // runner reports that as every provider failing with "no output", so
+      // retry once without tools to still get the schema-valid answer.
+      if (isNoOutputFailure(error) && request.tools && !toolsUnavailable) {
+        toolsUnavailable = true;
+        continue;
+      }
       if (!isValidationFailure(error)) throw error;
       lastFailure = validationText(error);
     }
@@ -432,7 +453,7 @@ export function createAgentReporterRunner(options: AgentSpecialistOptions): Repo
         `Analogues: ${JSON.stringify(request.analogues)}`,
         `Sources: ${quoteUntrusted(JSON.stringify(request.sources))}`,
         `Deterministic draft: ${JSON.stringify(request.deterministic)}`,
-        'Return a headline and an executive summary grounded only in the data above. Do not give trading advice.',
+        'Return a headline and an executive summary grounded only in the data above. Do not give trading advice. Write dates and times in plain words, never as ISO timestamps.',
       ].join('\n'),
       schema: reporterAnswerSchema,
     });

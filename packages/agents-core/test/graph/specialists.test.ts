@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
+import { AllProvidersFailedError } from '../../src/errors.js';
 import type { AgentCompletion, AgentRequest } from '../../src/provider.js';
 import {
   createAgentReporterRunner,
@@ -158,6 +159,52 @@ describe('model-backed supervisor, risk assessor and reporter', () => {
     expect(outcome.rationale).toBe('The market view is missing.');
     expect(outcome.steps?.[0]?.toolCalls[0]?.toolName).toBe('get_vol_stats');
     expect(outcome.usage).toEqual({ inputTokens: 20, outputTokens: 8, costUsd: 0.0002 });
+  });
+
+  it('supervisor retries without tools when the tool loop ends without an answer', async () => {
+    const toolAvailability: boolean[] = [];
+    const runner: SpecialistModelRunner = {
+      async run<T>(request: AgentRequest<T> & { schema: ZodType<T> }) {
+        toolAvailability.push(request.tools !== undefined);
+        if (request.tools !== undefined) {
+          throw new AllProvidersFailedError([
+            { provider: 'gemini', model: 'configured-model', error: 'No output generated.' },
+            { provider: 'openrouter', model: 'configured-model', error: 'No credits available.' },
+          ]);
+        }
+        const answer = {
+          rationale: 'The policy route already covers the evidence.',
+          addSpecialists: [],
+        };
+        return {
+          output: answer as T,
+          text: JSON.stringify(answer),
+          provider: 'openrouter',
+          model: 'configured-model',
+          usage: { inputTokens: 20, outputTokens: 8, costUsd: 0.0002 },
+          latencyMs: 5,
+          toolCalls: [],
+          toolResults: [],
+          steps: [],
+          attempts: 1,
+        } satisfies AgentCompletion<T>;
+      },
+    };
+    const supervisor = createAgentSupervisorRunner({
+      runner,
+      toolContext: toolContextWithoutAlert,
+      source: 'live',
+    });
+
+    const outcome = await supervisor({
+      alert,
+      signals,
+      policyRoute: { ...policyRoute, route: { ...policyRoute.route } },
+    });
+
+    expect(toolAvailability).toEqual([true, false]);
+    expect(outcome.status).toBe('completed');
+    expect(outcome.additions).toEqual([]);
   });
 
   it('risk assessor returns a bounded adjustment with justification', async () => {
