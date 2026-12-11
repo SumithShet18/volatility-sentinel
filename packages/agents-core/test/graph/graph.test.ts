@@ -762,6 +762,35 @@ describe('investigation graph', () => {
     expect(h.traces.traces.some((trace) => trace.agent === 'reporter')).toBe(true);
   });
 
+  it('keeps reporter prose that restates specialist evidence and a clock time', async () => {
+    const significant = outcome('anomaly_investigator', { signal: 'significant' });
+    significant.finding.evidence = [
+      { tool: 'get_recent_alerts', claim: 'The episode lasted 19 minutes', value: 19 },
+    ];
+
+    const h = harness({
+      anomaly_investigator: () => significant,
+      market_analyst: () => outcome('market_analyst', { signal: 'supports' }),
+      historical_analogue: neutral('historical_analogue'),
+      news_intelligence: neutral('news_intelligence'),
+    });
+    h.deps.reporter = async () => ({
+      headline: 'BTCUSDT volatility closed at 12:00 UTC',
+      executiveSummary: 'The episode lasted 19 minutes.',
+      usage: { inputTokens: 15, outputTokens: 6, costUsd: 0.0001 },
+    });
+
+    const state = await runInvestigation(
+      buildInvestigationGraph(h.deps),
+      { alert: alert(), signals: signals(), trigger: 'alert' },
+      'thread-reporter-evidence',
+    );
+
+    expect(state.degradedFlags).not.toContain('reporter_ungrounded');
+    expect(state.draft?.headline).toBe('BTCUSDT volatility closed at 12:00 UTC');
+    expect(state.draft?.executiveSummary).toBe('The episode lasted 19 minutes.');
+  });
+
   it('rejects a risk justification that cites a number the risk tools never returned', async () => {
     const h = harness({
       anomaly_investigator: () => outcome('anomaly_investigator', { signal: 'significant' }),

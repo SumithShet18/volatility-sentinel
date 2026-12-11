@@ -40,6 +40,20 @@ describe('groundedness guardrail', () => {
     expect(extractNumbers('The 2022 bear market followed the 2021 top.')).toEqual([]);
   });
 
+  it('does not treat a clock time as a numeric claim', () => {
+    expect(extractNumbers('The episode closed at 03:26 UTC on 11 December 2026.')).toEqual([]);
+    expect(checkGroundedness('It closed at 03:26 UTC.', [], { tolerance: 0.01 })).toEqual({
+      score: 1,
+      checkedNumbers: 0,
+      ungroundedNumbers: [],
+    });
+    // A real claim next to a time is still checked.
+    expect(
+      checkGroundedness('At 03:26 UTC the z-score was 6.', [1], { tolerance: 0.01 })
+        .ungroundedNumbers,
+    ).toEqual(['6']);
+  });
+
   it('grounds an hours claim against minute evidence', () => {
     const result = checkGroundedness('The 24h return was -1.4%.', [1_440, -0.0137], {
       tolerance: 0.01,

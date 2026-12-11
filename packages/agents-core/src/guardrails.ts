@@ -25,6 +25,12 @@ const DAY_MONTH_YEAR =
   /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.?,?\s+\d{4}\b/gi;
 /** A bare calendar year is temporal, not a claim about the market. */
 const STANDALONE_YEAR = /\b(?:19|20)\d{2}\b/g;
+/**
+ * A clock time such as `03:26` or `03:26:59 UTC`. Reports state when an
+ * episode closed, and the deterministic headline uses the same notation, so a
+ * time of day is never a numeric claim about the market.
+ */
+const CLOCK_TIME = /\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*(?:UTC|GMT|Z))?\b/g;
 
 /** Minutes in a time unit, so a "24h" claim can match 1440 minutes of evidence. */
 const MINUTES_PER_UNIT: Record<string, number> = {
@@ -58,6 +64,7 @@ const TIME_UNIT =
 export function stripTemporal(text: string): string {
   return text
     .replace(ISO_TIMESTAMP, ' ')
+    .replace(CLOCK_TIME, ' ')
     .replace(MONTH_DATE, ' ')
     .replace(DAY_MONTH_YEAR, ' ')
     .replace(MONTH_YEAR, ' ')

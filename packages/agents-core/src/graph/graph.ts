@@ -156,6 +156,13 @@ function reporterNumbers(state: State): number[] {
     state.degradedFlags.length,
     100,
     ...state.findings.map((finding) => finding.confidence),
+    // A specialist's evidence value is copied from its own tool output, so a
+    // number the reporter restates from that evidence is grounded transitively.
+    ...state.findings.flatMap((finding) =>
+      finding.evidence
+        .map((item) => item.value)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value)),
+    ),
     ...state.analogues.flatMap((analogue) => [
       analogue.distance,
       analogue.forwardReturns.h1,
