@@ -48,6 +48,26 @@ async function ensureTopics(kafka: Kafka, config: AppConfig): Promise<void> {
   }
 }
 
+/**
+ * KafkaJS only heartbeats between `eachMessage` calls, so a handler that runs
+ * longer than the group session timeout gets its member evicted mid-run. The
+ * next offset commit then fails with "The coordinator is not aware of this
+ * member" and the consumer thread stops for good while the HTTP server keeps
+ * answering. Beat explicitly while the handler runs; if the process really is
+ * wedged the beats stop too and the group still reclaims the partition.
+ */
+export function keepConsumerAlive(
+  heartbeat: () => Promise<void>,
+  onError: (error: unknown) => void,
+  intervalMs = 10_000,
+): () => void {
+  const timer = setInterval(() => {
+    heartbeat().catch(onError);
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 export async function createAgentsKafka(
   config: AppConfig,
   groupId: string,

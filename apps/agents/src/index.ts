@@ -18,7 +18,7 @@ import {
   topicNames,
 } from '@volsentry/messaging';
 import { alertEventSchema } from '@volsentry/schemas';
-import { createAgentsKafka } from './kafka.js';
+import { createAgentsKafka, keepConsumerAlive } from './kafka.js';
 import { createAgentsMetrics } from './metrics.js';
 import { createInvestigationRunner } from './runner.js';
 import { createTelegramNotifier } from './telegram.js';
@@ -125,50 +125,60 @@ async function routeToDlq(
 
 await kafka.consumer.run({
   autoCommit: false,
-  eachMessage: async ({ topic, partition, message }) => {
+  eachMessage: async ({ topic, partition, message, heartbeat }) => {
     const raw = message.value?.toString('utf8') ?? '';
     const offset = message.offset;
     const commit = () =>
       kafka.consumer.commitOffsets([{ topic, partition, offset: String(Number(offset) + 1) }]);
+    const stopHeartbeat = keepConsumerAlive(heartbeat, (error) =>
+      logger.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        'consumer heartbeat failed',
+      ),
+    );
 
-    const decoded = decodeMessage(message.value ?? Buffer.from(''), alertEventSchema);
-    if (!decoded.ok) {
-      await routeToDlq(topic, partition, offset, raw, decoded.error);
-      await commit();
-      return;
-    }
-
-    const alert = decoded.value;
-    status.lastAlertAt = Date.now();
     try {
-      const report = await runner.run({
-        alert: {
-          alertId: alert.alertId,
-          alertType: alert.type,
-          symbol: alert.symbol,
-          tier: alert.tier,
-          ts: alert.ts,
-          episodeStart: alert.episodeStart,
-          z: alert.z,
-        },
-        source: alert.source,
-        trigger: 'alert',
-      });
-      status.lastReportAt = Date.now();
-      logger.info(
-        {
-          investigationId: report.investigationId,
-          symbol: report.symbol,
-          risk: report.risk.level,
-          degradedFlags: report.degradedFlags,
-        },
-        'investigation persisted',
-      );
-    } catch (error) {
-      status.lastError = error instanceof Error ? error.message : String(error);
-      logger.error({ error: status.lastError, alertId: alert.alertId }, 'investigation failed');
+      const decoded = decodeMessage(message.value ?? Buffer.from(''), alertEventSchema);
+      if (!decoded.ok) {
+        await routeToDlq(topic, partition, offset, raw, decoded.error);
+        await commit();
+        return;
+      }
+
+      const alert = decoded.value;
+      status.lastAlertAt = Date.now();
+      try {
+        const report = await runner.run({
+          alert: {
+            alertId: alert.alertId,
+            alertType: alert.type,
+            symbol: alert.symbol,
+            tier: alert.tier,
+            ts: alert.ts,
+            episodeStart: alert.episodeStart,
+            z: alert.z,
+          },
+          source: alert.source,
+          trigger: 'alert',
+        });
+        status.lastReportAt = Date.now();
+        logger.info(
+          {
+            investigationId: report.investigationId,
+            symbol: report.symbol,
+            risk: report.risk.level,
+            degradedFlags: report.degradedFlags,
+          },
+          'investigation persisted',
+        );
+      } catch (error) {
+        status.lastError = error instanceof Error ? error.message : String(error);
+        logger.error({ error: status.lastError, alertId: alert.alertId }, 'investigation failed');
+      } finally {
+        await commit();
+      }
     } finally {
-      await commit();
+      stopHeartbeat();
     }
   },
 });
