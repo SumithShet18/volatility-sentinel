@@ -33,7 +33,7 @@ import { GLOSSARY } from '../lib/glossary';
 import { formatRelative } from '../lib/format';
 import { cn } from '../components/ui/utils';
 
-type Health = 'ok' | 'degraded' | 'down' | 'unknown';
+type Health = 'ok' | 'degraded' | 'down' | 'unknown' | 'checking';
 
 interface ArchitectureBox {
   id: string;
@@ -50,18 +50,21 @@ function HealthMark({ health }: { health: Health }) {
     degraded: 'text-warn',
     down: 'text-danger',
     unknown: 'text-muted',
+    checking: 'text-muted',
   };
   const labels: Record<Health, string> = {
     ok: 'Working',
     degraded: 'Partly working',
     down: 'Not working',
     unknown: 'Not available',
+    checking: 'Checking…',
   };
   const glyph: Record<Health, string> = {
     ok: '✓',
     degraded: '!',
     down: '✕',
     unknown: '·',
+    checking: '…',
   };
   return (
     <span className={cn('inline-flex items-center gap-1 text-xs font-semibold', styles[health])}>
@@ -98,7 +101,7 @@ export default function HowItWorksPage() {
         ? 'down'
         : 'unknown';
 
-  const boxes: ArchitectureBox[] = [
+  const measuredBoxes: ArchitectureBox[] = [
     {
       id: 'market',
       title: 'Market data',
@@ -160,6 +163,12 @@ export default function HowItWorksPage() {
       icon: Database,
     },
   ];
+
+  const boxes: ArchitectureBox[] = measuredBoxes.map((box) =>
+    // Until the pipeline answer arrives, "Not available" would be a false
+    // claim: the stage has not been measured yet.
+    pipeline.isPending ? { ...box, health: 'checking' as Health } : box,
+  );
 
   const risk = config.data?.risk;
 
@@ -490,7 +499,7 @@ export default function HowItWorksPage() {
               <AccordionTrigger>{entry.term}</AccordionTrigger>
               <AccordionContent>
                 <p>{entry.plain}</p>
-                <p className="mt-1 text-xs text-muted/80">{entry.technical}</p>
+                <p className="mt-1 text-xs text-muted">{entry.technical}</p>
               </AccordionContent>
             </AccordionItem>
           ))}

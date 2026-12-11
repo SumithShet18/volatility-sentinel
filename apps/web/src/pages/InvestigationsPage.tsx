@@ -9,7 +9,7 @@ import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { SelectField } from '../components/ui/select-field';
 import { useInvestigationsQuery, useRunningInvestigationsQuery } from '../lib/queries';
-import { formatRelative, formatTimestamp } from '../lib/format';
+import { formatRelative, formatTimestamp, humanizeTimestamps } from '../lib/format';
 
 const RISK_LEVELS: RiskLevel[] = ['Low', 'Medium', 'High', 'Critical'];
 const ASSETS: Symbol[] = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
@@ -171,7 +171,9 @@ export default function InvestigationsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 text-sm font-semibold text-fg">{row.headline}</p>
+                      <p className="mt-1.5 text-sm font-semibold text-fg">
+                        {humanizeTimestamps(row.headline)}
+                      </p>
                       <p className="mt-0.5 text-xs text-muted">
                         {formatTimestamp(row.createdAt)} · {formatRelative(row.createdAt)} ·{' '}
                         {row.agentCount} agent{row.agentCount === 1 ? '' : 's'} reported

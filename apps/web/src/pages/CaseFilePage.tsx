@@ -46,7 +46,7 @@ import {
   useInvestigationQuery,
   useManualInvestigationMutation,
 } from '../lib/queries';
-import { formatTimestamp } from '../lib/format';
+import { formatTimestamp, humanizeTimestamps } from '../lib/format';
 import { cn } from '../components/ui/utils';
 
 const SECTIONS = [
@@ -202,7 +202,7 @@ export default function CaseFilePage() {
           All investigations
         </Link>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg sm:text-3xl">
-          {report.headline}
+          {humanizeTimestamps(report.headline)}
         </h1>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <RiskBadge level={report.risk.level} score={report.risk.score} />
@@ -282,8 +282,8 @@ export default function CaseFilePage() {
                             )}
                           </span>
                           <span className="text-muted">
-                            {goal.description}
-                            <span className="ml-1 text-xs text-muted/80">({goal.status})</span>
+                            {goal.description}{' '}
+                            <span className="text-xs text-muted">({goal.status})</span>
                           </span>
                         </li>
                       ))}
@@ -673,9 +673,7 @@ function Timeline({ events }: { events: InvestigationEvent[] }) {
     <ol className="mt-2 space-y-1">
       {events.map((event) => (
         <li key={event.seq} className="flex gap-2 text-sm text-muted">
-          <span className="font-mono text-xs text-muted/70">
-            {formatTimestamp(event.ts, false)}
-          </span>
+          <span className="font-mono text-xs text-muted">{formatTimestamp(event.ts, false)}</span>
           <span>
             {event.summary}
             {event.degraded && (

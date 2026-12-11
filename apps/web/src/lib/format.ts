@@ -82,4 +82,34 @@ export function toIsoOrUndefined(value: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Reports written before the plain-time rule carry an ISO timestamp in their
+ * headline. The stored text stays as it is (it is evidence), but the page
+ * shows it the way a person reads it.
+ */
+export function humanizeTimestamps(text: string): string {
+  return text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(?:\.\d+)?)?Z/g, (match) => {
+    const date = new Date(match);
+    if (Number.isNaN(date.getTime())) return match;
+    const hours = String(date.getUTCHours()).padStart(2, '0');
+    const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+    return `${hours}:${minutes} UTC on ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+  });
+}
+
 export { EM_DASH };

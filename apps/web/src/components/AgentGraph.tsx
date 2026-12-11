@@ -175,8 +175,8 @@ export function AgentGraph({
           const style = STATE_STYLE[node.state];
           const isSelected = selected === node.id;
           const description = node.reason
-            ? `${node.label}: ${STATE_WORD[node.state]}. ${node.reason}`
-            : `${node.label}: ${STATE_WORD[node.state]}`;
+            ? `${node.label} ${STATE_WORD[node.state]}. ${node.reason}`
+            : `${node.label} ${STATE_WORD[node.state]}`;
           return (
             <g
               key={node.id}
@@ -206,22 +206,27 @@ export function AgentGraph({
               />
               <text
                 x={position.x + NODE_WIDTH / 2}
-                y={position.y + 20}
                 textAnchor="middle"
-                fontSize={13}
-                fontWeight={600}
-                fill={style.text}
+                xmlSpace="preserve"
+                aria-hidden="true"
               >
-                {node.label}
-              </text>
-              <text
-                x={position.x + NODE_WIDTH / 2}
-                y={position.y + 35}
-                textAnchor="middle"
-                fontSize={11}
-                fill={style.stroke}
-              >
-                {STATE_WORD[node.state]}
+                <tspan
+                  x={position.x + NODE_WIDTH / 2}
+                  y={position.y + 20}
+                  fontSize={13}
+                  fontWeight={600}
+                  fill={style.text}
+                >
+                  {node.label}{' '}
+                </tspan>
+                <tspan
+                  x={position.x + NODE_WIDTH / 2}
+                  y={position.y + 35}
+                  fontSize={11}
+                  fill={style.stroke}
+                >
+                  {STATE_WORD[node.state]}
+                </tspan>
               </text>
             </g>
           );

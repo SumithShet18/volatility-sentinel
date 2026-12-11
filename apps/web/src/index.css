@@ -9,12 +9,14 @@
   --panel: #ffffff;
   --panel-muted: #f1f5f9;
   --line: #e2e8f0;
-  --muted: #64748b;
-  --brand: #0891b2;
+  /* Darker than the usual slate-500/cyan-500 so small text clears 4.5:1
+     on the panel and panel-muted backgrounds (checked by axe in e2e). */
+  --muted: #475569;
+  --brand: #0e7490;
   --brand-fg: #ffffff;
   --brand-soft: #cffafe;
-  --ok: #047857;
-  --warn: #b45309;
+  --ok: #065f46;
+  --warn: #92400e;
   --danger: #be123c;
   --info: #0369a1;
   --ring: #06b6d4;

@@ -251,13 +251,17 @@ export function useDecideProposalMutation() {
       decision: 'approved' | 'rejected';
       decidedBy: string;
       token: string;
-    }) =>
-      postJson(
-        `/api/admin/threshold-proposals/${encodeURIComponent(id)}/${decision}`,
+    }) => {
+      // The API routes are the verbs "approve" and "reject"; the status value
+      // is the past tense.
+      const action = decision === 'approved' ? 'approve' : 'reject';
+      return postJson(
+        `/api/admin/threshold-proposals/${encodeURIComponent(id)}/${action}`,
         thresholdProposalSchema,
         decisionBodySchema.parse({ decidedBy }),
         token,
-      ),
+      );
+    },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['thresholds'] });
       void client.invalidateQueries({ queryKey: ['investigation'] });

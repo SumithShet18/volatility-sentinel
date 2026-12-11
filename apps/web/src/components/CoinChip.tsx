@@ -5,7 +5,7 @@ const CONFIG: Record<Symbol, { label: string; dot: string; text: string; ring: s
   BTCUSDT: {
     label: 'BTC',
     dot: 'bg-amber-500',
-    text: 'text-amber-600 dark:text-amber-300',
+    text: 'text-amber-800 dark:text-amber-300',
     ring: 'border-amber-500/40',
   },
   ETHUSDT: {

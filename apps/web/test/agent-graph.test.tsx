@@ -28,8 +28,9 @@ describe('AgentGraph', () => {
 
     expect(screen.getByText('Supervisor')).toBeTruthy();
     expect(screen.getByText('Market analyst')).toBeTruthy();
-    // The skipped nodes carry their stored reason in the accessible name.
-    expect(screen.getByLabelText('Market analyst: Skipped. news provider off')).toBeTruthy();
+    // The skipped nodes carry their stored reason in the accessible name, and
+    // the name matches the visible words (no colon-only mismatch for axe).
+    expect(screen.getByLabelText('Market analyst Skipped. news provider off')).toBeTruthy();
   });
 
   it('calls back when a node is chosen', () => {

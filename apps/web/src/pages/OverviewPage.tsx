@@ -24,7 +24,7 @@ import {
   useLiveQuery,
   usePipelineQuery,
 } from '../lib/queries';
-import { formatRelative, formatTimestamp } from '../lib/format';
+import { formatRelative, formatTimestamp, humanizeTimestamps } from '../lib/format';
 
 function startOfToday(): number {
   const now = new Date();
@@ -134,7 +134,9 @@ export default function OverviewPage() {
                   <CoinChip symbol={latest.symbol} size="sm" />
                   {detail.data && <ProvenanceBadge source={detail.data.source} />}
                 </div>
-                <h3 className="mt-2 text-lg font-semibold text-fg">{latest.headline}</h3>
+                <h3 className="mt-2 text-lg font-semibold text-fg">
+                  {humanizeTimestamps(latest.headline)}
+                </h3>
                 {latestRow ? (
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                     {latestRow.executiveSummary}
@@ -146,7 +148,7 @@ export default function OverviewPage() {
                   {formatTimestamp(latest.createdAt)} · {agentsRun || 'No'} agent
                   {agentsRun === 1 ? '' : 's'} reported
                   {latestRow && latestRow.degradedFlags.length > 0
-                    ? ` · ${latestRow.degradedFlags.length} degraded flag(s)`
+                    ? ` · ${latestRow.degradedFlags.length} fell back to a rule-based answer`
                     : ''}
                 </p>
               </div>

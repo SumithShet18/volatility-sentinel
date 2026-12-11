@@ -101,6 +101,7 @@ function StatusPill({
 
 function ThemeToggle() {
   const { preference, resolved, setPreference } = useTheme();
+  const [open, setOpen] = useState(false);
   const options = [
     { value: 'system' as const, label: 'Follow the system', icon: Monitor },
     { value: 'light' as const, label: 'Light', icon: Sun },
@@ -108,8 +109,14 @@ function ThemeToggle() {
   ];
   const Icon = resolved === 'dark' ? Moon : Sun;
 
+  const choose = (value: 'system' | 'light' | 'dark') => {
+    setPreference(value);
+    // A menu that stays open after a pick hides the page the visitor just themed.
+    setOpen(false);
+  };
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -126,7 +133,7 @@ function ThemeToggle() {
             <li key={value}>
               <button
                 type="button"
-                onClick={() => setPreference(value)}
+                onClick={() => choose(value)}
                 className={cn(
                   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-panel-muted',
                   preference === value && 'bg-panel-muted font-semibold text-brand',

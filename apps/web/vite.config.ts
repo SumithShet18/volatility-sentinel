@@ -6,12 +6,16 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 3000,
+    // A second dev server must fail instead of silently taking another port,
+    // which would leave the tests waiting for a port nobody serves.
+    strictPort: true,
     proxy: {
-      '/api': 'http://localhost:3001',
-      '/healthz': 'http://localhost:3001',
-      '/readyz': 'http://localhost:3001',
-      '/openapi.json': 'http://localhost:3001',
-      '/docs': 'http://localhost:3001',
+      // The address is written out so the proxy never has to resolve a name.
+      '/api': 'http://127.0.0.1:3001',
+      '/healthz': 'http://127.0.0.1:3001',
+      '/readyz': 'http://127.0.0.1:3001',
+      '/openapi.json': 'http://127.0.0.1:3001',
+      '/docs': 'http://127.0.0.1:3001',
     },
   },
   build: {

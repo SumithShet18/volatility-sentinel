@@ -10,6 +10,7 @@ import {
   formatRelative,
   formatTimestamp,
   formatZ,
+  humanizeTimestamps,
   toIsoOrUndefined,
 } from '../src/lib/format';
 
@@ -60,5 +61,15 @@ describe('format helpers', () => {
     expect(toIsoOrUndefined('2026-10-01T12:00:00.000Z')).toBe('2026-10-01T12:00:00.000Z');
     expect(toIsoOrUndefined('')).toBeUndefined();
     expect(toIsoOrUndefined('nonsense')).toBeUndefined();
+  });
+
+  it('writes a stored ISO timestamp in a headline as plain words', () => {
+    expect(humanizeTimestamps('SOLUSDT High volatility at 2026-12-10T13:49:59.999Z')).toBe(
+      'SOLUSDT High volatility at 13:49 UTC on 10 December 2026',
+    );
+    expect(humanizeTimestamps('No timestamp here')).toBe('No timestamp here');
+    expect(humanizeTimestamps('2022-12-30T14:54:59Z closed')).toBe(
+      '14:54 UTC on 30 December 2022 closed',
+    );
   });
 });

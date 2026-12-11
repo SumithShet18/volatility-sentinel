@@ -43,7 +43,7 @@ import {
   useLiveQuery,
   useVolatilityQuery,
 } from '../lib/queries';
-import { formatRelative, formatTimestamp } from '../lib/format';
+import { formatRelative, formatTimestamp, humanizeTimestamps } from '../lib/format';
 
 const ASSETS: Symbol[] = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
 const ASSET_NAMES: Record<Symbol, string> = {
@@ -198,7 +198,7 @@ export default function MarketPage() {
             >
               complete
             </Link>{' '}
-            for this asset: {investigation.headline}
+            for this asset: {humanizeTimestamps(investigation.headline)}
           </p>
         )}
       </Card>

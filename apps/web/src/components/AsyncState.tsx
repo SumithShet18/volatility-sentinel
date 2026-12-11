@@ -20,7 +20,7 @@ export function ErrorNotice({ message }: { message: string }) {
       <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div>
         <div className="font-semibold">That request failed</div>
-        <div className="text-danger/90">{message}</div>
+        <div className="text-danger">{message}</div>
       </div>
     </div>
   );
