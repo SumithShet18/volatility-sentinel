@@ -99,6 +99,55 @@ describe('model-backed specialist', () => {
     expect(outcome.provider).toBe('gemini');
   });
 
+  it('retries without tools when the tool loop ends without an answer', async () => {
+    const toolAvailability: boolean[] = [];
+    const runner: SpecialistModelRunner = {
+      async run<T>(request: AgentRequest<T> & { schema: ZodType<T> }) {
+        toolAvailability.push(request.tools !== undefined);
+        if (request.tools !== undefined) {
+          throw new AllProvidersFailedError([
+            { provider: 'gemini', model: 'configured-model', error: 'No output generated.' },
+            { provider: 'openrouter', model: 'configured-model', error: 'No credits available.' },
+          ]);
+        }
+        const answer = {
+          summary: 'The move is within the baseline range.',
+          confidence: 0.6,
+          signal: 'not_significant',
+          evidence: [],
+        };
+        return {
+          output: answer as T,
+          text: JSON.stringify(answer),
+          provider: 'gemini',
+          model: 'configured-model',
+          usage: { inputTokens: 10, outputTokens: 6, costUsd: 0.0001 },
+          latencyMs: 5,
+          toolCalls: [],
+          toolResults: [],
+          steps: [],
+          attempts: 1,
+        } satisfies AgentCompletion<T>;
+      },
+    };
+    const specialist = createAgentSpecialistRunner({
+      runner,
+      toolContext: toolContextWithoutAlert,
+      source: 'live',
+    });
+
+    const outcome = await specialist({
+      agent: 'anomaly_investigator',
+      alert,
+      signals: { volumeRatio: 2, elevatedPeers: 0, newsConfigured: true },
+      findings: [],
+    });
+
+    expect(toolAvailability).toEqual([true, false]);
+    expect(outcome.signal).toBe('not_significant');
+    expect(outcome.finding.summary).toBe('The move is within the baseline range.');
+  });
+
   it('maps a model handoff request to a depth-1 peer delegation', async () => {
     const specialist = createAgentSpecialistRunner({
       runner: fakeRunner({

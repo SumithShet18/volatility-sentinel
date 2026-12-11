@@ -170,13 +170,15 @@ export function createAgentSpecialistRunner(options: AgentSpecialistOptions): Sp
     let answer: SpecialistAnswer | undefined;
     let attempts = 0;
     let lastFailure = 'structured output did not match the required schema';
+    let toolsUnavailable = false;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       attempts += 1;
-      const prompt =
-        attempt === 0
-          ? basePrompt
-          : `${basePrompt}\n\nYour previous answer failed validation: ${lastFailure}. Return only a valid JSON object matching the requested schema.`;
+      const suffix = toolsUnavailable
+        ? 'Tools are unavailable for this retry. Answer from the context above and return only the JSON object now.'
+        : `Your previous answer failed validation: ${lastFailure}. Return only a valid JSON object matching the requested schema.`;
+      const prompt = attempt === 0 ? basePrompt : `${basePrompt}\n\n${suffix}`;
+      const useTools = request.agent !== 'reporter' && !toolsUnavailable;
       try {
         const candidate = await options.runner.run({
           node: request.agent,
@@ -186,8 +188,8 @@ export function createAgentSpecialistRunner(options: AgentSpecialistOptions): Sp
             'Investigate the alert using the available tools.',
           prompt,
           schema: answerSchema,
-          ...(request.agent === 'reporter' ? {} : { tools }),
-          maxSteps: 4,
+          ...(useTools ? { tools } : {}),
+          ...(useTools ? { maxSteps: 4 } : {}),
         });
         const parsed = answerSchema.safeParse(candidate.output);
         if (parsed.success) {
@@ -197,6 +199,12 @@ export function createAgentSpecialistRunner(options: AgentSpecialistOptions): Sp
         }
         lastFailure = validationIssues(parsed.error);
       } catch (error) {
+        // A tool loop that runs out of steps ends without a final message.
+        // Retry once without tools so the node still reports its finding.
+        if (isNoOutputFailure(error) && useTools && attempt === 0) {
+          toolsUnavailable = true;
+          continue;
+        }
         if (!isValidationFailure(error)) throw error;
         lastFailure = validationText(error);
       }
