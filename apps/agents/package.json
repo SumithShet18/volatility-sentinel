@@ -14,7 +14,7 @@
     "@volsentry/config": "0.1.0",
     "@volsentry/messaging": "0.1.0",
     "@volsentry/schemas": "0.1.0",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "kafkajs": "^2.2.4",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
